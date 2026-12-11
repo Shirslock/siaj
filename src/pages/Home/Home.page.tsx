@@ -35,7 +35,14 @@ export default function HomePage() {
     usuarioActivo, navigate, misActivos, vencimientos,
     causasActivasCount, documentosActivosCount, asignadoCount, intervencion,
     urgentesCount, estadosActivos, audiencias, cerradasCount,
+    hayPenal, hayCivilLaboral, kpisPenal,
   } = useHomeData(scope, letradoId)
+
+  // Fila de KPIs: solo Penal → tarjetas penales; solo Civil/Laboral → las de siempre; mezcla →
+  // selector "Civil/Laboral | Penal" (default Civil/Laboral). Cambia solo la fila de tarjetas.
+  const [vistaMixta, setVistaMixta] = useState<'CL' | 'PENAL'>('CL')
+  const hayMezcla = hayPenal && hayCivilLaboral
+  const vistaKpis: 'CL' | 'PENAL' = hayMezcla ? vistaMixta : hayPenal ? 'PENAL' : 'CL'
 
   // Filtro de alcance que se agrega a cada deep-link hacia la Bandeja, además del filtro
   // propio de cada KPI/fila — así el número del indicador coincide con el resultado.
@@ -52,6 +59,13 @@ export default function HomePage() {
   const irABandeja = (filtroPropio: string) => {
     const partes = [filtroPropio, qsAlcance].filter(Boolean)
     navigate(`${RUTAS.ACTUACIONES}${partes.length ? `?${partes.join('&')}` : ''}`)
+  }
+
+  // Deep-link de las tarjetas penales: el área PENAL reemplaza al `area=` del alcance (la
+  // Bandeja lee el primero), aunque el alcance sea más amplio; el letrado se conserva.
+  const irABandejaPenal = (filtroPropio: string) => {
+    const alcanceSinArea = qsAlcance.split('&').filter(p => p && !p.startsWith('area='))
+    navigate(`${RUTAS.ACTUACIONES}?${[filtroPropio, ...alcanceSinArea, 'area=PENAL'].join('&')}`)
   }
 
   const filasPorRol: FilaBarra[] = [
@@ -160,6 +174,47 @@ export default function HomePage() {
       </div>
 
       {/* KPIs */}
+      {hayMezcla && (
+        <div className="inline-flex self-start rounded-md border border-gray-300 overflow-hidden shrink-0">
+          {([{ valor: 'CL', label: 'Civil/Laboral' }, { valor: 'PENAL', label: 'Penal' }] as const).map((o, i) => (
+            <button
+              key={o.valor}
+              onClick={() => setVistaMixta(o.valor)}
+              className={`px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                vistaMixta === o.valor
+                  ? 'bg-blue-700 text-white'
+                  : `${i > 0 ? 'border-l border-gray-300 ' : ''}bg-white text-gray-600 hover:bg-gray-50`
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {vistaKpis === 'PENAL' ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <KpiCard
+            icono="description" label="Oficios en trámite" valor={kpisPenal.oficiosEnTramite} tono="rojo"
+            onClick={() => irABandejaPenal('tipo=OFICIO')}
+          />
+          <KpiCard
+            icono="task_alt" label="Oficios cumplidos" valor={kpisPenal.oficiosCumplidos} tono="verde"
+            onClick={() => irABandejaPenal('tipo=OFICIO&tab=archivados')}
+          />
+          <KpiCard
+            icono="gavel" label="Querellas activas" valor={kpisPenal.querellasActivas} tono="azul"
+            onClick={() => irABandejaPenal('tipo=QUERELLA')}
+          />
+          <KpiCard
+            icono="local_police" label="Defensas penales activas" valor={kpisPenal.defensasPenalesActivas} tono="azul"
+            onClick={() => irABandejaPenal('tipo=DEFENSA_PENAL')}
+          />
+          <KpiCard
+            icono="assignment" label="Carta SAE Suceso / Denuncia" valor={kpisPenal.cartasSaeActivas} tono="azul"
+            onClick={() => irABandejaPenal('tipo=CARTA_SUCESO')}
+          />
+        </div>
+      ) : (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <KpiCard
           icono="kpi_causas" label="Causas judiciales activas" valor={causasActivasCount} tono="azul"
@@ -182,6 +237,7 @@ export default function HomePage() {
           onClick={() => irABandeja('urgente=1')}
         />
       </div>
+      )}
 
       {/* CUERPO */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">

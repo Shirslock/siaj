@@ -12,32 +12,11 @@ import { formatFecha } from '../../utils/format'
 import { formatNumeroCausaPjn } from '../../utils/numeroCausa'
 import { RUTAS } from '../../utils/routing'
 import type { Area, Expediente, TipoGestion } from '../../types'
+import { construirItems, ultimaRecibida, type ItemBandeja } from '../../utils/ordenBandeja'
 import Icon from '../../components/ui/Icon'
 import { toast } from 'react-toastify'
 
 // ─── Types & helpers ───────────────────────────────────────────────────────────
-
-type ItemBandeja =
-  | { kind: 'causa'; numeroCausa: string; expedientes: Expediente[] }
-  | { kind: 'suelto'; exp: Expediente }
-
-function construirItems(exps: Expediente[]): ItemBandeja[] {
-  const causaMap: Record<string, Expediente[]> = {}
-  const sueltos: Expediente[] = []
-  exps.forEach(e => {
-    const nc = (e.numero_causa ?? '').trim()
-    if (nc && nc.toUpperCase() !== 'SS') {
-      if (!causaMap[nc]) causaMap[nc] = []
-      causaMap[nc].push(e)
-    } else {
-      sueltos.push(e)
-    }
-  })
-  const items: ItemBandeja[] = []
-  Object.entries(causaMap).forEach(([nc, es]) => items.push({ kind: 'causa', numeroCausa: nc, expedientes: es }))
-  sueltos.forEach(e => items.push({ kind: 'suelto', exp: e }))
-  return items
-}
 
 const TIPO_LABEL: Record<string, string> = Object.fromEntries(TIPOS_GESTION.map(t => [t.code, t.label]))
 const AREA_LABEL: Record<Area, string> = { CIVIL: 'Civil', LABORAL: 'Laboral', PENAL: 'Penal' }
@@ -548,7 +527,7 @@ export default function BandejaAreaPage() {
                         </td>
                         {/* Recepción */}
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="text-xs text-gray-500">{formatFecha(principal.fecha_recepcion)}</span>
+                          <span className="text-xs text-gray-500">{formatFecha(ultimaRecibida(exps).fecha_recepcion)}</span>
                         </td>
                         {/* Ver todo */}
                         <td className="py-3 px-3 text-center" onClick={e => e.stopPropagation()}>

@@ -2,16 +2,11 @@ import * as XLSX from 'xlsx'
 import { TIPOS_GESTION } from '../data/catalogos'
 import { getNombreCompleto, getUsuarioById } from '../data/usuarios'
 import type { Expediente } from '../types'
+import type { ItemBandeja } from './ordenBandeja'
 import { labelEstado } from './estadoLabel'
 import { formatNumeroCausaPjn } from './numeroCausa'
 
 const TIPO_LABEL: Record<string, string> = Object.fromEntries(TIPOS_GESTION.map(t => [t.code, t.label]))
-
-// Estructura mínima que necesita este módulo — coincide con `ItemBandeja` de
-// BandejaAbogado.page.tsx sin depender de ese archivo.
-export type ItemBandejaExport =
-  | { kind: 'causa'; numeroCausa: string; expedientes: Expediente[] }
-  | { kind: 'suelto'; exp: Expediente }
 
 // Tipo de Juicio y Tipo de Hecho de una actuación. Según el tipo de gestión viven en Mesa SACO
 // (`mesa_juicio`, `tipo_juicio`, `tipo_hecho`) o en el letrado (`abg_tipo_hecho`, que en Denuncia
@@ -61,7 +56,7 @@ function filaDesdeExpediente(exp: Expediente): FilaBandejaExport {
  * filtros aplicados (una por fila, en el orden de pantalla). Las causas agrupadas aportan solo
  * sus actuaciones filtradas; no se completan otras actuaciones de la misma causa.
  */
-export function construirFilasBandejaExport(items: ItemBandejaExport[]): FilaBandejaExport[] {
+export function construirFilasBandejaExport(items: ItemBandeja[]): FilaBandejaExport[] {
   return items
     .flatMap(item => (item.kind === 'suelto' ? [item.exp] : item.expedientes))
     .map(filaDesdeExpediente)

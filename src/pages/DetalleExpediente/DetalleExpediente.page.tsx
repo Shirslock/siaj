@@ -11,7 +11,7 @@ import { Modal } from '../../components/ui/Modal'
 import { TIPOS_GESTION, JUZGADOS, TRIBUNALES, FISCALIAS, UFIS, COMISARIAS } from '../../data/catalogos'
 import { USUARIOS, getNombreCompleto, puedeReasignar } from '../../data/usuarios'
 import { ESTADOS_POR_TIPO } from '../../data/expedientes.mock'
-import { getEstadoProcesal, getEstadosProcesales, esEstadoArchivado, TIPOS_ANTECEDENTE, TIPOS_CICLO_ACUERDO } from '../../data/estadosProcesales'
+import { getEstadoProcesal, getEstadosProcesales, esEstadoArchivado, TIPOS_ANTECEDENTE, TIPOS_CICLO_ACUERDO, TIPOS_CON_RESPUESTA } from '../../data/estadosProcesales'
 import { getCausalesPorEstado } from '../../data/causalesFinalizacion'
 import { MAPA_INICIAR_JUICIO } from '../../utils/iniciarJuicio'
 import { FUEROS_PENAL, getJuzgadosPorFuero } from '../../data/juzgadosPJN'
@@ -272,8 +272,10 @@ export default function DetalleExpedientePage() {
 
   // Delta 3 — DESARCHIVADO en Civil/Laboral (Penal tiene su propio manejo).
   const estadoCodActual = exp.estadoProcesal ?? exp.estado
-  const enDesarchivadoCL = exp.area !== 'PENAL' && estadoCodActual === 'DESARCHIVADO'
-  const esTerminalCL = exp.area !== 'PENAL' && !enDesarchivadoCL && (
+  // Delta 38 — Oficios, Carta Documento y Otras usan su propio ciclo también en Penal.
+  const usaEtapasPenales = exp.area === 'PENAL' && !TIPOS_CON_RESPUESTA.has(exp.tipo)
+  const enDesarchivadoCL = !usaEtapasPenales && estadoCodActual === 'DESARCHIVADO'
+  const esTerminalCL = !usaEtapasPenales && !enDesarchivadoCL && (
     esEstadoArchivado(exp.tipo, estadoCodActual) ||
     (!exp.estadoProcesal && ESTADOS_TERMINALES_GENERICOS.has(exp.estado))
   )
@@ -293,7 +295,7 @@ export default function DetalleExpedientePage() {
   function openAccion(a: AccionMenu) {
     setMenuOpen(false)
     if (a === 'estado') {
-      if (exp!.area === 'PENAL') {
+      if (usaEtapasPenales) {
         setNuevoEstado('')
       } else if (enDesarchivadoCL) {
         setNuevoEstado(exp!.estado_previo_desarchivo ?? '')
@@ -397,7 +399,7 @@ export default function DetalleExpedientePage() {
       setAccion(null)
       return
     }
-    if (exp!.area === 'PENAL') {
+    if (usaEtapasPenales) {
       if (!nuevoEstado || nuevoEstado === exp!.estadoProcesal) { setAccion(null); return }
       const etapas = getEtapasPenales(exp!.tipo)
       const etapaActual = etapas.find(e => e.codigo === (exp!.estadoProcesal ?? exp!.estado))
@@ -1104,7 +1106,7 @@ export default function DetalleExpedientePage() {
             <button
               onClick={() => confirmarEstado()}
               disabled={(() => {
-                if (exp.area === 'PENAL') return !nuevoEstado
+                if (usaEtapasPenales) return !nuevoEstado
                 if (enDesarchivadoCL || esTerminalCL) return !nuevoEstado
                 if (!esFlujoProcesal) return !nuevoEstado
                 const estadoCodigo = exp.estadoProcesal ?? exp.estado
@@ -1126,7 +1128,7 @@ export default function DetalleExpedientePage() {
           </>
         }
       >
-        {exp.area === 'PENAL' ? (
+        {usaEtapasPenales ? (
           <div className="space-y-4">
             <div>
               <label className="field-label">Nuevo estado procesal</label>
