@@ -83,8 +83,10 @@ FILL = {1: 'F8D7DA', 2: 'FCE4D0', 3: 'FFF3CD', 4: 'FFF9E0'}
 d2, d3, d4, d5, d6, d8 = delta(2), delta(3), delta(4), delta(5), delta(6), delta(8)
 d13, d15, d16, d17, d18, d19 = delta(13), delta(15), delta(16), delta(17), delta(18), delta(19)
 d27, d29, d30, d33 = delta(27), delta(29), delta(30), delta(33)
+d37, d38 = delta(37), delta(38)
 nxt = {d2: delta(10), d13: d15, d15: d16, d16: d17, d17: delta(19), d18: delta(22),
-       d19: delta(31), d27: delta(28), d29: d30, d30: d33, d33: delta(35), d6: delta(7)}
+       d19: delta(31), d27: delta(28), d29: d30, d30: d33, d33: delta(35), d6: delta(7),
+       d37: at('PARTE B —'), d38: at('PARTE C —')}
 
 s2a, s2b = at('2A —', d2), at('2B —', d2)
 s3a, s3b = at('3A —', d3), at('3B —', d3)
@@ -131,11 +133,14 @@ S += subtema('2.4 Defensa Civil · Delta 17')
 S += cuerpo(d17)
 
 S += tema('Sección 3 — Finalización y desarchivado',
-          'Cómo se cierra una actuación (causal obligatoria) y cómo se reabre para cargar una actividad (Desarchivado).',
-          'Prioridad 2 · Deltas 3 y 4B · HU-11 (Cambiar Estado) y HU-14 (Línea de Tiempo C/L).')
+          'Cómo se cierra una actuación (causal obligatoria), cuándo deja de estar activa («Respondido» ya no la '
+          'cierra) y cómo se reabre para cargar una actividad (Desarchivado).',
+          'Prioridad 2 · Deltas 3, 38 y 4B · HU-11 (Cambiar Estado) y HU-14 (Línea de Tiempo C/L).')
 S += subtema('3.1 Causal de finalización obligatoria · Delta 3B')
 S += blk(s3b, find(lambda t: t.startswith('DELTA '), s3b + 1))   # 3B + nota HU-14 + ejemplo
-S += subtema('3.2 Desarchivado · Deltas 3A y 4B')
+S += subtema('3.2 «Respondido» deja de archivar la actuación · Delta 38')
+S += cuerpo(d38)
+S += subtema('3.3 Desarchivado · Deltas 3A y 4B')
 S += blk(s3a, s3b) + blk(s4b, d6)
 
 S += tema('Sección 4 — Catálogo de tareas por estado',
@@ -158,8 +163,9 @@ S += subtema('5.2 Solicitudes penales como actividades · Deltas 6B y 6C')
 S += blk(s6b, nxt[d6])
 
 S += tema('Sección 6 — Bandejas',
-          'Cambios en las bandejas de Mesa SACO y del Letrado: exportar, marcar, filtrar y acceso rápido.',
-          'Prioridad 4 · Deltas 18, 27, 29, 30 y 33 · HU-01 (Bandejas).')
+          'Cambios en las bandejas de Mesa SACO y del Letrado: exportar, marcar, filtrar, acceso rápido y orden '
+          'por llegada.',
+          'Prioridad 4 · Deltas 18, 27, 29, 30, 33 y 37 · HU-01 (Bandejas).')
 S += subtema('6.1 Exportar a Excel (Mesa SACO y Letrado) · Delta 18')
 S += cuerpo(d18)
 S += subtema('6.2 Marca «Cargada en SIGEJ» · Delta 27')
@@ -170,6 +176,8 @@ S += subtema('6.4 Columnas y filtros «Tipo de Juicio» y «Tipo de Hecho» · D
 S += cuerpo(d30)
 S += subtema('6.5 Botón «Mis actuaciones» · Delta 33')
 S += cuerpo(d33)
+S += subtema('6.6 Orden por llegada: causas y actuaciones sin causa en una sola lista · Delta 37')
+S += cuerpo(d37)
 
 # ------------------------------------------------------------------ carátula
 contenido = [
@@ -177,14 +185,14 @@ contenido = [
      'Actuación derivada y cierre del antecedente en cascada, aviso a Mesa SACO, tipo de lanzamiento y ciclo de 11 estados.'),
     ('2', 'Ciclos de estados con bifurcación', '8, 15, 16, 17', 2,
      'Demandas Favorable / Desfavorable, Acuerdo Extrajudicial a Finalizado, Mediaciones / SECLO y Defensa Civil.'),
-    ('3', 'Finalización y desarchivado', '3, 4B', 2,
-     'Causal de finalización obligatoria y sub-estado Desarchivado.'),
+    ('3', 'Finalización y desarchivado', '3, 38, 4B', 2,
+     'Causal de finalización obligatoria, «Respondido» como estado activo y sub-estado Desarchivado.'),
     ('4', 'Catálogo de tareas por estado', '8 (8A–8D)', 2,
      'Reemplazo total del catálogo de tareas; detalle en el Excel de la entrega.'),
     ('5', 'Solicitudes penales', '2A, 6B, 6C', 3,
      'Las 10 Solicitudes Penales pasan a actividades con sub-formulario y badge «Sin completar».'),
-    ('6', 'Bandejas', '18, 27, 29, 30, 33', 4,
-     'Exportar a Excel, «Cargada en SIGEJ», filtro por Remitente, Tipo de Juicio / Hecho y «Mis actuaciones».'),
+    ('6', 'Bandejas', '18, 27, 29, 30, 33, 37', 4,
+     'Exportar a Excel, «Cargada en SIGEJ», filtro por Remitente, Tipo de Juicio / Hecho, «Mis actuaciones» y orden por llegada.'),
 ]
 tbl_cont = (tbl_open + row(['Sección', 'Tema', 'Deltas', 'Qué incluye'], tpl=prio_rows[0])
             + ''.join(row([s, t, d, f'Prioridad {p}. {q}'], FILL[p]) for s, t, d, p, q in contenido) + '</w:tbl>')
@@ -221,7 +229,7 @@ anexoA_tbl = it[i_anexoA + 4]
 anexoA_tbl = anexoA_tbl.replace([r for r in re.findall(r'<w:tr[ >].*?</w:tr>', anexoA_tbl, re.S)
                                  if '<w:t>Catálogos</w:t>' in r][0], '')
 anexos = (blk(i_anexos, i_anexoA + 2) + [anexoA_txt, it[i_anexoA + 3], anexoA_tbl] + blk(i_anexoA + 5, i_anexoB)
-          + blk(i_anexoC, i_anexoC + 4))
+          + blk(i_anexoC, len(it) - 1))
 
 # ------------------------------------------------------------------ armado
 i_cover = at('Documento de Deltas 3')

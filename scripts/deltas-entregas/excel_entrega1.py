@@ -7,7 +7,7 @@ import sys, openpyxl
 from openpyxl.utils import get_column_letter
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-DELTAS = {'2', '3', '5', '8', '8B', '13', '15', '16', '17', '18', '19', '27', '29', '30', '33'}
+DELTAS = {'2', '3', '5', '8', '8B', '13', '15', '16', '17', '18', '19', '27', '29', '30', '33', '37', '38'}
 
 wb = openpyxl.load_workbook(SRC)
 ws = wb['Cambios']
