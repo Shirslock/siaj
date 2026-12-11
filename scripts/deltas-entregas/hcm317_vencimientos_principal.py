@@ -15,7 +15,8 @@ d.ficha([
     ('Ambiente', 'PRD (corrección crítica)'),
     ('Autor', 'Equipo SIAJ — Cristian Gil'),
     ('Alcance', 'Ticket HCM-317 «SIAJ: Estabilización post productivo», punto 1. Principal, bloque «Vencimientos y '
-                'tareas»: Letrado, Coordinador, Referente y Gerente; Civil, Laboral y Penal.'),
+                'tareas» y el filtro de la Bandeja al que lleva «Ver todas las actuaciones con alerta». Letrado, Coordinador, '
+                'Referente y Gerente; Civil, Laboral y Penal.'),
 ])
 
 d.h1('1. Problema')
@@ -27,8 +28,10 @@ d.h1('2. Corrección solicitada')
 d.p('Los vencimientos tienen que aparecer siempre en Principal: desde que se cargan, con o sin fecha de aviso, y hasta '
     'que se cumplen o se quitan. La fecha de aviso solo cambia cómo se marca el vencimiento: «Por vencer» en lugar de '
     '«Próxima».')
+d.p('Para que lo que se ve en Principal coincida con lo que se lista en la Bandeja, el filtro de la Bandeja al que '
+    'lleva el enlace «Ver todas las actuaciones con alerta» también deja de exigir fecha de aviso (ver 3.5).')
 d.p('No requiere cambios en la base de datos: usa las fechas de vencimiento y de aviso que ya se guardan. Cambia la '
-    'consulta del bloque y cómo se arma la lista (confirmado por desarrollo).')
+    'consulta del bloque, cómo se arma la lista y el filtro de la Bandeja (confirmado por desarrollo).')
 
 d.h1('3. Diseño')
 d.h2('3.1 Qué se muestra')
@@ -36,7 +39,9 @@ d.bullets([
     'Una fila por vencimiento, no por actuación. Si una actuación tiene tres vencimientos, aparecen las tres filas.',
     'Entra todo lo que hoy, en PRD, tenga una fecha de vencimiento cargada por el usuario: tareas del catálogo, '
     'actividades genéricas, comentarios (reply) y, en Penal, los hitos que tengan vencimiento.',
-    'El plazo procesal de 90 días (Demanda y Lanzamiento Judicializado) se mantiene en el bloque como hoy.',
+    'El plazo procesal de 90 días (Demanda y Lanzamiento Judicializado) se mantiene como hoy: aparece recién desde '
+    'el día 75, como «Por vencer», y el día 90 ya cuenta como «Vencida», igual que en la Bandeja. Antes del día 75 no '
+    'se muestra como «Próxima».',
     'Cada fila muestra: fecha de vencimiento, qué vence (nombre de la tarea, actividad o hito), N° de la actuación '
     'con su carátula, y el estado.',
     'Clic en la fila: abre la actuación en la línea de tiempo.',
@@ -48,8 +53,7 @@ d.tabla(['Estado', 'Cuándo', 'Color'], [
     ['Próxima', 'Todavía no se llegó a la fecha de aviso, o no tiene fecha de aviso.', 'Gris / azul'],
 ], anchos_cm=[3, 11, 3])
 d.bullets([
-    'Lo que vence hoy figura como «Por vencer», igual que en la Bandeja y en la campana. Solo cambia Principal: las '
-    'otras pantallas quedan como están.',
+    'Lo que vence hoy figura como «Por vencer», igual que en la Bandeja y en la campana.',
     'Pestañas: Todas · Vencidas · Por vencer · Próximas. Abre en «Todas». Cada pestaña muestra el total de su grupo.',
     'Orden: primero las vencidas, después por vencer y al final las próximas. Dentro de cada grupo, por fecha de '
     'vencimiento ascendente: en vencidas queda arriba la más antigua (como pide la HU de Principal); en por vencer y '
@@ -72,6 +76,18 @@ d.bullets([
     'Respeta el alcance que ya tiene Principal según el rol (Mías / Mi área / Todo).',
     'Respeta la visibilidad vigente del área Penal: nadie ve vencimientos de actuaciones que no puede ver.',
 ])
+d.h2('3.5 Enlace a la Bandeja: «Ver todas las actuaciones con alerta»')
+d.bullets([
+    'Hoy la Bandeja filtrada exige fecha de aviso. Con este cambio, si quedara así, un vencimiento sin aviso se vería '
+    'en Principal pero no en la Bandeja: lo mostrado y lo listado no coincidirían.',
+    'Por eso el filtro de la Bandeja usa el mismo criterio que Principal: lista las actuaciones que tienen al menos un '
+    'vencimiento pendiente (vencido, por vencer o próximo), con o sin fecha de aviso, incluido el plazo de 90 días '
+    'desde el día 75.',
+    'Resultado: las actuaciones de la Bandeja filtrada son exactamente las que aparecen en el bloque de Principal, con '
+    'el mismo alcance (Mías / Mi área / Todo). La Bandeja muestra una fila por actuación; Principal, una por vencimiento.',
+    'La campana no cambia: sigue avisando según la fecha de aviso, porque es una notificación y no un listado.',
+    'El resto de la Bandeja (otros filtros, orden, Excel) no cambia.',
+])
 
 d.h1('4. Cómo probar')
 d.bullets([
@@ -82,7 +98,10 @@ d.bullets([
     'Cargar una tarea con vencimiento de ayer: aparece en «Vencidas». Con varias vencidas, la más antigua queda arriba.',
     'Cargar un comentario con vencimiento y después otro comentario en la misma actividad: el primero sale de la lista.',
     'Marcar la tarea como cumplida y colocar un reply en una de las actividades: las dos salen de la lista.',
-    'Verificar que el plazo procesal de 90 días de una Demanda sigue apareciendo.',
+    'Plazo de 90 días de una Demanda: el día 74 no aparece, el día 75 aparece como «Por vencer» y el día 90 como '
+    '«Vencida».',
+    'Desde Principal, clic en «Ver todas las actuaciones con alerta»: la Bandeja lista las mismas actuaciones que el '
+    'bloque, incluidas las que tienen vencimientos sin fecha de aviso.',
     'Ingresar como Gerente con «Todo»: cada grupo muestra 10 filas y «Ver más» agrega las siguientes 10.',
 ])
 
@@ -90,6 +109,8 @@ d.h1('5. Pendiente de verificar')
 d.bullets([
     'Horizonte de «Próximas»: se muestran todos los vencimientos futuros, sin límite de días (el «Ver más» evita '
     'listas largas). Si negocio prefiere acotar (por ejemplo, los próximos 30 días), se define acá.',
+    'Estimación: los 3 días informados por desarrollo eran solo para Principal; se revisan con el agregado del filtro '
+    'de la Bandeja (3.5).',
 ])
 
 d.guardar(sys.argv[1])

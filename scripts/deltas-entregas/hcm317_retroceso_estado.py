@@ -54,7 +54,8 @@ d.tabla(['#', 'Criterio'], [
           'cumplidas y las pendientes siguen pendientes, con sus fechas.'],
     ['5', 'Vuelta directa: mientras la actuación está en retroceso, «Cambiar estado» ofrece «Volver a [estado de '
           'origen]» como primera opción, preseleccionada, y la posibilidad de retroceder más. No se pasa por los estados '
-          'intermedios ni se ofrece avanzar a uno de ellos.'],
+          'intermedios: la opción «Avanzar» al estado siguiente se oculta y solo quedan «Volver a [estado de origen]» y '
+          '«Retroceder».'],
     ['6', 'Si se retrocede más de una vez seguida (por ejemplo, de Prueba a Traba de Litis y después a Inicio), el '
           'estado de origen sigue siendo el primero (Prueba).'],
     ['7', 'Línea de tiempo: queda el retroceso, con su motivo obligatorio, y la vuelta como un movimiento de sistema '
@@ -72,7 +73,7 @@ d.bullets([
     'Verificar que el checklist de «Traba de Litis» no se puede marcar y que se puede cargar una actividad genérica.',
     'Volver a «Prueba»: no aparece el aviso de tareas pendientes y el checklist de «Prueba» está igual que antes.',
     'Retroceder de «Prueba» a «Inicio»: «Cambiar estado» ofrece «Volver a Prueba» directo, sin pasar por «Traba de '
-    'Litis». En la línea de tiempo quedan solo el retroceso y la vuelta.',
+    'Litis», y no muestra «Avanzar». En la línea de tiempo quedan solo el retroceso y la vuelta.',
     'En una actuación que no está en retroceso, verificar que para avanzar se siguen exigiendo las tareas.',
     'Repetir con una actuación creada en SIAJ y con una de Laboral.',
     'Abrir una de las actuaciones hoy bloqueadas y verificar que se puede volver a su estado original.',
