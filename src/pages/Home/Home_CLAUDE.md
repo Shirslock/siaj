@@ -37,17 +37,17 @@ params — no hay listas nuevas ni edición desde acá.
 
 Diseño en 3 zonas (rediseño sobre maqueta del cliente — `docs/principal.jpeg`):
 
-1. **Fila de 5 KPIs** a lo ancho (`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4`):
+1. **Fila de 5 KPIs** a lo ancho (`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3`):
    Causas judiciales activas, Documentos activos, Nuevas asignadas, Actuaciones parte actora,
-   Urgentes.
+   Urgentes. Para el área Penal la fila cambia (ver "KPIs de la vista Penal").
 2. **Izquierda del cuerpo**: `<WidgetVencimientos>` — el protagonista de la pantalla, con tabs
    y agrupación Vencidas/Próximas.
-3. **Derecha del cuerpo** (`340px` fijo): `<WidgetAudiencias>` arriba (lo más accionable),
+3. **Derecha del cuerpo** (1/3 del ancho en `lg`): `<WidgetAudiencias>` arriba (lo más accionable),
    después `<WidgetCard>` "Por rol" + `<WidgetCard>` "Por estado procesal" (ambos con
    `<BarrasDistribucion>`) y abajo `<WidgetCerradas>`.
 
-El cuerpo es `grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]` — en pantallas menores a `xl`
-las dos columnas se apilan. Todo el cálculo vive en `homeShared.tsx` (`useHomeData()`); la página
+El cuerpo es `grid grid-cols-1 lg:grid-cols-3` (izquierda `lg:col-span-2`) — en pantallas menores a
+`lg` las dos columnas se apilan. Todo el cálculo vive en `homeShared.tsx` (`useHomeData()`); la página
 solo arma el JSX y define los destinos de navegación.
 
 **No hay** KPI de total de actuaciones: el total ya está en el saludo del encabezado
@@ -87,7 +87,40 @@ quedaba vacía o distorsionada.
 Si se agrega un `TipoGestion` nuevo al catálogo, hay que decidir de qué lado cae — si no se toca
 `TIPOS_DOCUMENTALES`, cuenta como causa por defecto.
 
-Tonos: `TONOS_KPI` (`azul` / `teal` / `rojo` cambian solo la cajita del ícono sobre tarjeta
+### KPIs de la vista Penal (selector Civil/Laboral | Penal)
+
+Qué fila se ve depende de las **áreas de las actuaciones del alcance** (`misExpedientes`, activas y
+cerradas; en alcance AREA se suman las áreas del usuario) — `hayPenal` / `hayCivilLaboral` de
+`useHomeData`:
+
+- Solo Penal → fila penal. Solo Civil y/o Laboral → fila de siempre.
+- **Mezcla** (coordinador Civil/Laboral + Penal, Gerente en "Todo", "Por letrado" con letrado mixto)
+  → selector chico "Civil/Laboral | Penal" arriba de la fila, mismo estilo que el toggle de alcance.
+  Default Civil/Laboral. Cambia **solo** la fila de tarjetas: vencimientos, audiencias, "Por rol" y
+  "Por estado procesal" siguen mostrando todo el alcance.
+
+| KPI (orden) | Definición (solo `area === 'PENAL'` dentro del alcance) | Tono | Click (Bandeja) |
+|---|---|---|---|
+| **Oficios en trámite** | `misActivos`, `tipo OFICIO`. | `rojo` | `?tipo=OFICIO&area=PENAL` |
+| **Oficios cumplidos** | `misExpedientes` (los cerrados no están en `misActivos`), `tipo OFICIO`, estado en `ESTADOS_CERRADO`. | `verde` | `?tipo=OFICIO&tab=archivados&area=PENAL` |
+| **Querellas activas** | `misActivos`, `tipo QUERELLA`. | `azul` | `?tipo=QUERELLA&area=PENAL` |
+| **Defensas penales activas** | `misActivos`, `tipo DEFENSA_PENAL`. | `azul` | `?tipo=DEFENSA_PENAL&area=PENAL` |
+| **Carta SAE Suceso / Denuncia** | `misActivos`, `tipo CARTA_SUCESO`. | `azul` | `?tipo=CARTA_SUCESO&area=PENAL` |
+
+- `irABandejaPenal()` arma el deep-link: conserva `letrado=` del alcance pero **reemplaza** su
+  `area=` por `area=PENAL` (la Bandeja lee el primero), así el número coincide con las filas aunque
+  el alcance sea más amplio. No hace falta filtro nuevo: la Bandeja ya acepta `tipo`, `area` y
+  `tab=archivados`, con el mismo `ESTADOS_CERRADO`.
+- Íconos: `description`, `task_alt`, `gavel`, `local_police`, `assignment`. No se toca el ciclo de
+  estados de Oficios.
+- **Mock para probar**: UR_019 (DESIDERI, abogado Penal) → 1/1/1/1/1 (P-0100, P-0103, P-0104,
+  P-0105, P-0101). La mezcla con selector: UR_018/UR_026/UR_027 (Gerentes) en "Todo" o "Por letrado".
+  CASANO (UR_004) no se tocó.
+- **Delta 38**: "Respondido" es estado activo (cuenta en "Oficios en trámite"); "cumplido" = `FINALIZADO`.
+  Mock: P-0100 está en Respondido y P-0103 en Finalizado.
+- **Pendientes de negocio**: confirmar el selector para el caso mixto.
+
+Tonos: `TONOS_KPI` (`azul` / `teal` / `rojo` / `verde` cambian solo la cajita del ícono sobre tarjeta
 blanca; `destacado` pinta la tarjeta entera con degradé navy y texto blanco — lo usa
 **Actuaciones parte actora**, a pedido del cliente, para que se distinga del resto) — clases **literales**, no
 armadas dinámicamente (Tailwind v4 no resuelve `text-[${var}]`). Los colores de las barras sí van

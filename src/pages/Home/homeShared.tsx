@@ -54,6 +54,7 @@ const TONOS_KPI = {
   azul: { ...TARJETA_CLARA, caja: 'bg-blue-100', icono: 'text-blue-600' },
   teal: { ...TARJETA_CLARA, caja: 'bg-green-100', icono: 'text-green-600' },
   rojo: { ...TARJETA_CLARA, caja: 'bg-red-100', icono: 'text-red-500' },
+  verde: { ...TARJETA_CLARA, caja: 'bg-emerald-100', icono: 'text-emerald-600' },
   destacado: {
     tarjeta: 'bg-[#0B2545] border-[#0B2545] text-white',
     label: 'text-white/90',
@@ -485,9 +486,41 @@ export function useHomeData(scope: Scope = 'MIAS', letradoId = '') {
     misExpedientes.filter(e => ESTADOS_CERRADO.includes(e.estado)).length,
     [misExpedientes])
 
+  // Áreas presentes en el alcance (sobre el conjunto completo, activas y cerradas). Define si
+  // Principal muestra solo las tarjetas de hoy (Civil/Laboral), solo las penales o el selector.
+  // En alcance AREA se suman las áreas del usuario para que un coordinador Penal sin actuaciones
+  // igual vea la fila Penal.
+  const { hayPenal, hayCivilLaboral } = useMemo(() => {
+    const areas = new Set<string>(misExpedientes.map(e => e.area))
+    if (scope === 'AREA') (usuarioActivo?.areas ?? []).forEach(a => areas.add(a))
+    return {
+      hayPenal: areas.has('PENAL'),
+      hayCivilLaboral: areas.has('CIVIL') || areas.has('LABORAL'),
+    }
+  }, [misExpedientes, scope, usuarioActivo])
+
+  // KPIs de la vista Penal: solo actuaciones del área PENAL dentro del alcance. "Cumplidos" sale
+  // de misExpedientes (los cerrados no están en misActivos); el resto, de misActivos. Mismo
+  // ESTADOS_CERRADO que la Bandeja, para que el número y las filas del deep-link coincidan.
+  const kpisPenal = useMemo(() => {
+    const penalActivos = misActivos.filter(e => e.area === 'PENAL')
+    const activosDe = (tipo: string) => penalActivos.filter(e => e.tipo === tipo).length
+    return {
+      oficiosEnTramite: activosDe('OFICIO'),
+      oficiosCumplidos: misExpedientes.filter(e =>
+        e.area === 'PENAL' && e.tipo === 'OFICIO' && ESTADOS_CERRADO.includes(e.estado)).length,
+      querellasActivas: activosDe('QUERELLA'),
+      defensasPenalesActivas: activosDe('DEFENSA_PENAL'),
+      cartasSaeActivas: activosDe('CARTA_SUCESO'),
+    }
+  }, [misActivos, misExpedientes])
+
   return {
     usuarioActivo,
     navigate,
+    hayPenal,
+    hayCivilLaboral,
+    kpisPenal,
     scope,
     misExpedientes,
     misActivos,

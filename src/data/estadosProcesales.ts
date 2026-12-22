@@ -1408,6 +1408,25 @@ export const ESTADOS_DEFENSA_CIVIL: EstadoProcesal[] = [
 ]
 
 // ── Mapa general tipo → estados ─────────────────────────
+// ── Oficios, Carta Documento y Otras presentaciones (Delta 38) ───────────
+// "Respondido" es un estado ACTIVO: la actuación sigue en la bandeja hasta que el
+// letrado la pasa a mano al estado final, que es el que archiva.
+function cicloConRespuesta(respondido: string, cierreCodigo: string, cierreLabel: string): EstadoProcesal[] {
+  return [
+    { codigo: 'ASIGNADO', label: 'Asignado', siguiente: 'INICIO', tareas: [] },
+    ESTADOS_GENERICOS[0],
+    { ...ESTADOS_GENERICOS[1], siguiente: 'RESPONDIDO' },
+    { codigo: 'RESPONDIDO', label: respondido, siguiente: cierreCodigo, tareas: [] },
+    { codigo: cierreCodigo, label: cierreLabel, siguiente: undefined, esArchivado: true, tareas: ESTADOS_GENERICOS[2].tareas },
+  ]
+}
+export const ESTADOS_OFICIO: EstadoProcesal[] = cicloConRespuesta('Respondido', 'FINALIZADO', 'Finalizado')
+export const ESTADOS_CARTA_DOC: EstadoProcesal[] = cicloConRespuesta('Respondida', 'ARCHIVADA', 'Archivada')
+export const ESTADOS_OTRAS: EstadoProcesal[] = cicloConRespuesta('Respondido', 'FINALIZADO', 'Finalizado')
+
+/** Tipos con ciclo de respuesta: en Penal usan este ciclo y no las etapas de querella. */
+export const TIPOS_CON_RESPUESTA = new Set(['OFICIO', 'CARTA_DOC', 'OTRAS'])
+
 const ESTADOS_PROCESALES: Partial<Record<string, EstadoProcesal[]>> = {
   DEMANDA_CIVIL:             ESTADOS_DEMANDA_CIVIL,
   DEMANDA_LABORAL:           ESTADOS_DEMANDA_LABORAL,
@@ -1424,6 +1443,9 @@ const ESTADOS_PROCESALES: Partial<Record<string, EstadoProcesal[]>> = {
   MEDIACION:                 ESTADOS_MEDIACION,
   SECLO:                     ESTADOS_SECLO,
   DEFENSA_CIVIL:             ESTADOS_DEFENSA_CIVIL,
+  OFICIO:                    ESTADOS_OFICIO,
+  CARTA_DOC:                 ESTADOS_CARTA_DOC,
+  OTRAS:                     ESTADOS_OTRAS,
 }
 
 export function getEstadosProcesales(tipo: string): EstadoProcesal[] {

@@ -449,7 +449,7 @@ export const EXPEDIENTES_MOCK: Expediente[] = [
   // "Documentos activos" de la pantalla Principal. Varios traen `numero_causa`
   // a propósito: un oficio referencia la causa ajena y aun así es un documento,
   // no una causa propia del letrado — por eso la clasificación es por tipo.
-  // Sus ciclos usan ESTADOS_GENERICOS (INICIO / EN_TRAMITE / CERRADO).
+  // Oficios y Carta Documento: INICIO / EN_TRAMITE / RESPONDIDO / FINALIZADO o ARCHIVADA (Delta 38).
   {
     id: 'C-0520/2026', area: 'CIVIL' as Area, tipo: 'OFICIO' as TipoGestion,
     estado: 'INICIO', estadoProcesal: 'INICIO',
@@ -531,9 +531,9 @@ export const EXPEDIENTES_MOCK: Expediente[] = [
     intervinientes: [], documentos: [], vinculos: [],
   },
   {
-    // CERRADO: no cuenta como activo — alimenta el bloque "Actuaciones cerradas".
+    // FINALIZADO: no cuenta como activo — alimenta el bloque "Actuaciones cerradas".
     id: 'C-0525/2026', area: 'CIVIL' as Area, tipo: 'OFICIO' as TipoGestion,
-    estado: 'CERRADO', estadoProcesal: 'CERRADO',
+    estado: 'FINALIZADO', estadoProcesal: 'FINALIZADO',
     caratula: 'OFICIO JUDICIAL — Juzgado Civil N° 9 — Informe de dominio de inmueble lindero',
     numero_ee_gde: 'EX-2026-01206-APN-DGJYA', numero_causa: null,
     abogado_id: 'UR_004', fecha_recepcion: addDays(-60), es_principal: false, es_urgente: false,
@@ -552,8 +552,8 @@ export const EXPEDIENTES_MOCK: Expediente[] = [
     id: 'P-0100/2026',
     area: 'PENAL' as Area,
     tipo: 'OFICIO' as TipoGestion,
-    estado: 'EN ANÁLISIS',
-    estadoProcesal: 'EN ANÁLISIS',
+    estado: 'RESPONDIDO',
+    estadoProcesal: 'RESPONDIDO',
     caratula: 'OFICIO JUDICIAL — IPP-2026-00845 — APEDREO CON LESIONES — LÍNEA SARMIENTO',
     numero_ee_gde: 'EX-2026-00845-APN-DGJYA',
     numero_causa: 'IPP-2026-00845',
@@ -767,6 +767,44 @@ export const EXPEDIENTES_MOCK: Expediente[] = [
     intervinientes: [],
     documentos: [],
     vinculos: [],
+  },
+
+  // ── P-0103 / P-0104 / P-0105 — mínimos para las tarjetas penales de Principal ──
+  // Con P-0100 (Oficio en trámite), P-0101 (Carta SAE) y P-0102 (Querella archivada) completan
+  // los 5 KPIs penales de UR_019 (DESIDERI): Oficios en trámite 1, cumplidos 1, Querellas 1,
+  // Defensas 1, Carta SAE 1. No tocan los datos de CASANO (UR_004).
+  {
+    id: 'P-0103/2026', area: 'PENAL' as Area, tipo: 'OFICIO' as TipoGestion,
+    estado: 'FINALIZADO', estadoProcesal: 'FINALIZADO',
+    caratula: 'OFICIO JUDICIAL — IPP-2025-01377 — Informe de antecedentes de siniestro — LÍNEA MITRE',
+    numero_ee_gde: 'EX-2026-00702-APN-DGJYA', numero_causa: 'IPP-2025-01377',
+    abogado_id: 'UR_019', fecha_recepcion: addDays(-45), es_principal: false, es_urgente: false,
+    campos_mesa: { mesa_tipo_intervencion: 'Sin Intervención', mesa_organismo: 'Fiscalía Nacional en lo Criminal y Correccional N° 3' },
+    campos_abogado: {},
+    timeline: [{ id: 'P103_REC_01', expediente_id: 'P-0103/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Oficio recibido y asignado', descripcion: 'Oficio judicial recibido por Mesa SACO y asignado al letrado.', fecha: addDays(-45), activo: true, subitems: [], estadoExpediente: 'INICIO', creado_por: 'UR_028' }],
+    intervinientes: [], documentos: [], vinculos: [],
+  },
+  {
+    id: 'P-0104/2026', area: 'PENAL' as Area, tipo: 'QUERELLA' as TipoGestion,
+    estado: 'INSTRUCCION', estadoProcesal: 'INSTRUCCION',
+    caratula: 'SOFSA S.A. C/ NN S/ ROBO BIENES FFCC — LÍNEA SARMIENTO',
+    numero_ee_gde: 'EX-2026-00955-APN-DGJYA', numero_causa: 'IPP-2026-00977',
+    abogado_id: 'UR_019', fecha_recepcion: addDays(-30), es_principal: true, es_urgente: false,
+    campos_mesa: { mesa_tipo_intervencion: 'Actora', linea: 'SARMIENTO' },
+    campos_abogado: {},
+    timeline: [{ id: 'P104_REC_01', expediente_id: 'P-0104/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Querella recibida y asignada', descripcion: 'Querella recibida por Mesa SACO y asignada al letrado.', fecha: addDays(-30), activo: true, subitems: [], estadoExpediente: 'ASIGNADO', creado_por: 'UR_028' }],
+    intervinientes: [], documentos: [], vinculos: [],
+  },
+  {
+    id: 'P-0105/2026', area: 'PENAL' as Area, tipo: 'DEFENSA_PENAL' as TipoGestion,
+    estado: 'INSTRUCCION', estadoProcesal: 'INSTRUCCION',
+    caratula: 'IMPUTADO AGENTE SOFSA — LESIONES CULPOSAS — LÍNEA ROCA',
+    numero_ee_gde: 'EX-2026-00988-APN-DGJYA', numero_causa: 'IPP-2026-01012',
+    abogado_id: 'UR_019', fecha_recepcion: addDays(-18), es_principal: false, es_urgente: false,
+    campos_mesa: { mesa_tipo_intervencion: 'Demandada', linea: 'ROCA' },
+    campos_abogado: {},
+    timeline: [{ id: 'P105_REC_01', expediente_id: 'P-0105/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Defensa penal recibida y asignada', descripcion: 'Defensa penal recibida por Mesa SACO y asignada al letrado.', fecha: addDays(-18), activo: true, subitems: [], estadoExpediente: 'ASIGNADO', creado_por: 'UR_028' }],
+    intervinientes: [], documentos: [], vinculos: [],
   },
 ]
 

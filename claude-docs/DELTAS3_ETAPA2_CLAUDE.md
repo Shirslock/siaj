@@ -346,3 +346,16 @@ implementó en esta rama.
   (no abre la actuación). El resto de los roles ve la etiqueta verde "SIGEJ" sin botón. Cada cambio sigue quedando como movimiento en el timeline.
 - Lógica compartida en `src/utils/cargadaSigej.ts` (`puedeMarcarSigej`, `alternarCargadaSigej`); la usan `DetalleExpediente.page.tsx` y `MesaSaco.page.tsx`.
 - Texto del Delta 27 reescrito en el docx. **Pendiente:** rehacer la captura de la Bandeja Mesa SACO (la columna ahora son botones); el navegador no devolvía capturas.
+
+## HCM-318 — Ajustes del 22/12/2026 al prototipo (rama `feat/hcm318-ajustes-22dic`)
+Fuente: docs `docs/Deltas3_Etapa2/HCM-318/SIAJ_HCM-318_1..4_*.docx`, textos marcados «Ajuste 22/12/2026» (respuestas a desarrollo, GSP-1083).
+- **Finalizar con tareas pendientes:** al confirmar la causal, si la propia actuación tiene tareas sin resolver (ni cumplidas ni "no procedente") en su estado actual,
+  aparece «Tareas pendientes» (Volver / Continuar igual). Después, si corresponde, el aviso del antecedente. «Finalizado» ya no se deshabilita por tareas en curso
+  cuando es el siguiente estado del ciclo (demandas y LJ).
+- **Retroceso:** solo se ofrecen los estados recorridos (`src/utils/recorridoEstados.ts`, a partir de los movimientos «Cambio/Retroceso de estado»). No se puede
+  volver a la rama no elegida. Es retroceso si el destino está en ese recorrido (ya no se compara la posición en la lista). Las actuaciones de ejemplo sin
+  historial toman los estados anteriores que no dependen de una bifurcación.
+- **Causales «Otra» / «Otro»:** aclaración obligatoria; se guarda como `Otra (texto)` en `causal_finalizacion`.
+- **Título del movimiento al finalizar:** «X → Finalizado — Causal: …» para todas las causales, también en la cascada del antecedente.
+- **Desarchivado:** sin cambios; «Volver a archivo» ya se puede sin cargar la actividad.
+- **Pendiente:** punto de SIGEJ en actuaciones existentes (a confirmar con Mesa SACO).
