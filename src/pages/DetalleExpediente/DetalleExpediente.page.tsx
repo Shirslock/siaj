@@ -13,6 +13,7 @@ import { USUARIOS, getNombreCompleto, puedeReasignar } from '../../data/usuarios
 import { ESTADOS_POR_TIPO } from '../../data/expedientes.mock'
 import { getEstadoProcesal, getEstadosProcesales, esEstadoArchivado, TIPOS_ANTECEDENTE, TIPOS_CICLO_ACUERDO, TIPOS_CON_RESPUESTA } from '../../data/estadosProcesales'
 import { getCausalesPorEstado } from '../../data/causalesFinalizacion'
+import { getEstadosRecorridos } from '../../utils/recorridoEstados'
 import { MAPA_INICIAR_JUICIO } from '../../utils/iniciarJuicio'
 import { FUEROS_PENAL, getJuzgadosPorFuero } from '../../data/juzgadosPJN'
 import { getEtapasPenales } from '../../data/etapasPenales'
@@ -86,6 +87,9 @@ const LABEL_RAMA: Record<string, Record<string, string>> = {
 // Estados terminales de los tipos sin ciclo propio (fallback ESTADOS_POR_TIPO)
 // desde los que se puede desarchivar (Delta 3).
 const ESTADOS_TERMINALES_GENERICOS = new Set(['ARCHIVADO', 'ARCHIVADA', 'CERRADO', 'CUMPLIDO', 'COMPLETADA', 'FINALIZADO'])
+
+/** Causales que exigen un texto aclaratorio. */
+const CAUSALES_CON_ACLARACION = new Set(['Otra', 'Otro'])
 
 /** Tareas no resueltas (ni cumplidas ni "no procedente") de un estado. */
 function tareasSinResolver(tareas: Tarea[]): Tarea[] {
@@ -187,10 +191,11 @@ export default function DetalleExpedientePage() {
   const [causalSeleccionada, setCausalSeleccionada] = useState('')
   const [causalLibre, setCausalLibre] = useState('')
   // Delta 13 — advertencia blanda de tareas pendientes (no bloquea).
+  //  · 'finalizar_propia': al finalizar, tareas sin resolver de la propia actuación.
   //  · 'finalizar_derivada': al finalizar la derivada, tareas sin resolver del ANTECEDENTE.
   //  · 'archivar_antecedente': al llevar el antecedente a un estado archivado.
   const [pendientes, setPendientes] = useState<{
-    contexto: 'finalizar_derivada' | 'archivar_antecedente'
+    contexto: 'finalizar_propia' | 'finalizar_derivada' | 'archivar_antecedente'
     expId: string
     estadoLabel: string
     tareas: Tarea[]
@@ -281,6 +286,18 @@ export default function DetalleExpedientePage() {
   )
   /** Label legible de un código de estado C/L (con fallback al código crudo). */
   const labelEstadoCL = (codigo: string) => getEstadoProcesal(exp.tipo, codigo)?.label ?? codigo
+
+  // Retroceso: solo a estados por los que pasó la actuación.
+  const estadosDelTipo = getEstadosProcesales(exp.tipo)
+  const anteriores = getEstadosRecorridos(
+    estadosDelTipo,
+    exp.timeline,
+    estadoCodActual,
+    new Set(estadosDelTipo.flatMap(e => getRamificaciones(e.codigo, exp.tipo))),
+  )
+    .map(codigo => estadosDelTipo.find(e => e.codigo === codigo)!)
+    .filter(e => !e.esArchivado)
+  const esDestinoAnterior = (codigo: string) => anteriores.some(e => e.codigo === codigo)
 
   // Delta 13 — actuaciones relacionadas por "Iniciar Juicio".
   const antecedente = exp.antecedente_id ? expedientes.find(e => e.id === exp.antecedente_id) : undefined
@@ -450,11 +467,9 @@ export default function DetalleExpedientePage() {
         }
       }
       const todosEstados = getEstadosProcesales(exp!.tipo)
-      const idxActual = todosEstados.findIndex(e => e.codigo === (exp!.estadoProcesal ?? exp!.estado))
       const destCodigo = nuevoEstado
       const destEstado = todosEstados.find(e => e.codigo === destCodigo) ?? siguienteEstadoProcesal!
-      const idxDest = todosEstados.findIndex(e => e.codigo === destCodigo)
-      const esRetroceso = idxDest < idxActual
+      const esRetroceso = esDestinoAnterior(destCodigo)
       const nombre = usuarioActivo ? getNombreCompleto(usuarioActivo) : 'Usuario'
       const tareas = tareasMap[`${exp!.id}__${exp!.estadoProcesal ?? exp!.estado}`] ?? estadoProcesalActual?.tareas ?? []
       agregarActividad(exp!.id, {
@@ -497,13 +512,45 @@ export default function DetalleExpedientePage() {
     setAccion(null)
   }
 
-  function confirmarCausal(omitirAvisoPendientes = false) {
-    const causal = causalSeleccionada || causalLibre.trim()
+  /** Causal a guardar, o '' si falta elegirla o aclararla. */
+  function getCausalFinal(): string {
+    // Sin saltos de línea ni "→": la causal va en el título del movimiento.
+    const texto = causalLibre.trim().replace(/\s+/g, ' ').replace(/→/g, '->')
+    if (!causalSeleccionada) return texto
+    if (!CAUSALES_CON_ACLARACION.has(causalSeleccionada)) return causalSeleccionada
+    return texto ? `${causalSeleccionada} (${texto})` : ''
+  }
+
+  function cerrarModalCausal() {
+    setModalCausal(false)
+    setCausalSeleccionada('')
+    setCausalLibre('')
+  }
+
+  function confirmarCausal(omitir: { propias?: boolean; antecedente?: boolean } = {}) {
+    const causal = getCausalFinal()
     if (!causal) return
+
+    // Tareas sin resolver de la propia actuación: se avisa (sin bloquear).
+    if (!omitir.propias) {
+      const sinResolver = tareasSinResolver(
+        tareasMap[`${exp!.id}__${estadoCodActual}`] ?? estadoProcesalActual?.tareas ?? []
+      )
+      if (sinResolver.length > 0) {
+        setModalCausal(false)
+        setPendientes({
+          contexto: 'finalizar_propia',
+          expId: exp!.id,
+          estadoLabel: estadoProcesalActual?.label ?? estadoCodActual,
+          tareas: sinResolver,
+        })
+        return
+      }
+    }
 
     // Delta 13 (5.2) — si la actuación deriva de un antecedente que todavía tiene
     // tareas sin resolver en su estado actual, se avisa (sin bloquear).
-    if (!omitirAvisoPendientes && antecedente && !esEstadoArchivado(antecedente.tipo, antecedente.estadoProcesal ?? antecedente.estado)) {
+    if (!omitir.antecedente && antecedente && !esEstadoArchivado(antecedente.tipo, antecedente.estadoProcesal ?? antecedente.estado)) {
       const codAnt = antecedente.estadoProcesal ?? antecedente.estado
       const defAnt = getEstadoProcesal(antecedente.tipo, codAnt)
       const sinResolver = tareasSinResolver(tareasMap[`${antecedente.id}__${codAnt}`] ?? defAnt?.tareas ?? [])
@@ -528,7 +575,7 @@ export default function DetalleExpedientePage() {
       id: `ACT_${Date.now()}`,
       expediente_id: exp!.id,
       tipo: 'MOVIMIENTO',
-      titulo: `Cambio de estado: ${estadoActual?.label ?? estadoCodigo} → Finalizado`,
+      titulo: `Cambio de estado: ${estadoActual?.label ?? estadoCodigo} → Finalizado — Causal: ${causal}`,
       descripcion: `Actuación finalizada por ${nombre}. Causal: ${causal}`,
       fecha: HOY,
       activo: true,
@@ -551,7 +598,7 @@ export default function DetalleExpedientePage() {
           id: `ACT_${Date.now()}_CASC`,
           expediente_id: antecedente.id,
           tipo: 'MOVIMIENTO',
-          titulo: `Cambio de estado: ${defAnt?.label ?? codAnt} → Finalizado`,
+          titulo: `Cambio de estado: ${defAnt?.label ?? codAnt} → Finalizado — Causal: ${causal}`,
           descripcion: `Finalizado en cascada al finalizar la actuación derivada ${exp!.id}. Causal: ${causal}`,
           fecha: HOY,
           activo: true,
@@ -569,9 +616,7 @@ export default function DetalleExpedientePage() {
 
     toast.success('Actuación finalizada.')
     setPendientes(null)
-    setModalCausal(false)
-    setCausalSeleccionada('')
-    setCausalLibre('')
+    cerrarModalCausal()
     setNuevoEstado('')
     setMotivoEstado('')
   }
@@ -1113,10 +1158,7 @@ export default function DetalleExpedientePage() {
                 if (estadoCodigo === 'ASIGNADO') return false
                 if (!nuevoEstado) return true
                 if (TIPOS_FINALIZACION_LIBRE.has(exp.tipo) && nuevoEstado === getCodigoFinalizado(exp.tipo)) return false
-                const todos = getEstadosProcesales(exp.tipo)
-                const idxActual = todos.findIndex(e => e.codigo === estadoCodigo)
-                const idxDest = todos.findIndex(e => e.codigo === nuevoEstado)
-                const esRetroceso = idxDest < idxActual
+                const esRetroceso = esDestinoAnterior(nuevoEstado)
                 if (esRetroceso) return !motivoEstado.trim()
                 if (esArchivoBlando(nuevoEstado)) return false
                 return tieneTareasPendientes
@@ -1218,8 +1260,6 @@ export default function DetalleExpedientePage() {
             const estadoCodigo = exp.estadoProcesal ?? exp.estado
             const esAsignado = estadoCodigo === 'ASIGNADO'
             const todos = getEstadosProcesales(exp.tipo)
-            const idxActual = todos.findIndex(e => e.codigo === estadoCodigo)
-            const anteriores = todos.slice(0, idxActual).filter(e => !e.esArchivado)
             const codigoFinalizado = getCodigoFinalizado(exp.tipo)
             const tipoLanzamiento = String(exp.campos_mesa?.['mesa_tipo_lanzamiento'] ?? '')
             const siguienteComercial = exp.tipo === 'LANZAMIENTO_JUDICIALIZADO' && tipoLanzamiento === 'Comercial'
@@ -1231,8 +1271,7 @@ export default function DetalleExpedientePage() {
               : codigosRamificados.length > 0
                 ? codigosRamificados.map(cod => todos.find(e => e.codigo === cod)).filter(Boolean) as typeof todos
                 : (siguienteEstadoProcesal ? [siguienteEstadoProcesal] : [])
-            const idxDest = todos.findIndex(e => e.codigo === nuevoEstado)
-            const esRetroceso = !esAsignado && codigosRamificados.length === 0 && !siguienteComercial && nuevoEstado !== codigoFinalizado && idxDest < idxActual
+            const esRetroceso = !esAsignado && esDestinoAnterior(nuevoEstado)
             const esTipoConFinalizacionLibre = TIPOS_FINALIZACION_LIBRE.has(exp.tipo)
             const mostrarFinalizarSiempre = esTipoConFinalizacionLibre && estadoCodigo !== codigoFinalizado &&
               !siguientes.some(e => e.codigo === codigoFinalizado)
@@ -1272,7 +1311,9 @@ export default function DetalleExpedientePage() {
                       {(siguientes.length > 0 || mostrarFinalizarSiempre) && (
                         <optgroup label="Avanzar">
                           {siguientes.map(e => {
-                            const bloqueada = tieneTareasPendientes && !esArchivoBlando(e.codigo)
+                            // Finalizar con causal nunca se bloquea: avisa al confirmar.
+                            const finalizaConCausal = esTipoConFinalizacionLibre && e.codigo === codigoFinalizado
+                            const bloqueada = tieneTareasPendientes && !finalizaConCausal && !esArchivoBlando(e.codigo)
                             return (
                               <option key={e.codigo} value={e.codigo} disabled={bloqueada}>
                                 {LABEL_RAMA[estadoCodigo]?.[e.codigo] ?? e.label}{bloqueada ? ' (tareas pendientes)' : ''}
@@ -1326,20 +1367,20 @@ export default function DetalleExpedientePage() {
       {/* Modal: Finalizar actuación — causal de finalización */}
       <Modal
         open={modalCausal}
-        onClose={() => { setModalCausal(false); setCausalSeleccionada(''); setCausalLibre('') }}
+        onClose={cerrarModalCausal}
         titulo="Finalizar actuación"
         size="sm"
         footer={
           <>
             <button
-              onClick={() => { setModalCausal(false); setCausalSeleccionada(''); setCausalLibre('') }}
+              onClick={cerrarModalCausal}
               className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:bg-gray-100 transition-colors"
             >
               Cancelar
             </button>
             <button
               onClick={() => confirmarCausal()}
-              disabled={!causalSeleccionada && !causalLibre.trim()}
+              disabled={!getCausalFinal()}
               className="px-5 py-2 rounded-lg text-sm font-semibold bg-blue-700 text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
             >
               Confirmar
@@ -1367,11 +1408,22 @@ export default function DetalleExpedientePage() {
                   <select
                     className="field-input w-full"
                     value={causalSeleccionada}
-                    onChange={e => setCausalSeleccionada(e.target.value)}
+                    onChange={e => { setCausalSeleccionada(e.target.value); setCausalLibre('') }}
                   >
                     <option value="">Seleccionar causal...</option>
                     {opcionesCausal.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
+                  {CAUSALES_CON_ACLARACION.has(causalSeleccionada) && (
+                    <div className="mt-3">
+                      <label className="field-label">Aclaración <span className="text-red-700">*</span></label>
+                      <textarea
+                        className="field-input resize-none h-20 w-full"
+                        placeholder="Obligatorio: indicá cuál es la causal..."
+                        value={causalLibre}
+                        onChange={e => setCausalLibre(e.target.value)}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div>
@@ -1401,8 +1453,8 @@ export default function DetalleExpedientePage() {
               onClick={() => {
                 const ctx = pendientes?.contexto
                 setPendientes(null)
-                if (ctx === 'finalizar_derivada') setModalCausal(true)
-                else setAccion('estado')
+                if (ctx === 'archivar_antecedente') setAccion('estado')
+                else setModalCausal(true)
               }}
               className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:bg-gray-100 transition-colors"
             >
@@ -1410,7 +1462,8 @@ export default function DetalleExpedientePage() {
             </button>
             <button
               onClick={() => {
-                if (pendientes?.contexto === 'finalizar_derivada') confirmarCausal(true)
+                if (pendientes?.contexto === 'finalizar_propia') confirmarCausal({ propias: true })
+                else if (pendientes?.contexto === 'finalizar_derivada') confirmarCausal({ propias: true, antecedente: true })
                 else confirmarEstado(true)
               }}
               className="px-5 py-2 rounded-lg text-sm font-semibold bg-blue-700 text-white hover:opacity-90 transition-opacity"
@@ -1427,7 +1480,7 @@ export default function DetalleExpedientePage() {
               <p className="text-xs text-amber-800">
                 {pendientes.contexto === 'finalizar_derivada'
                   ? <>El antecedente <span className="font-mono font-semibold">{pendientes.expId}</span> tiene tareas sin resolver en <b>{pendientes.estadoLabel}</b>. Si continuás, se archiva igual con estas tareas pendientes.</>
-                  : <>Esta actuación tiene tareas sin resolver en <b>{pendientes.estadoLabel}</b>. Si continuás, se archiva igual con estas tareas pendientes.</>}
+                  : <>Esta actuación tiene tareas sin resolver en <b>{pendientes.estadoLabel}</b>. Si continuás, se {pendientes.contexto === 'finalizar_propia' ? 'finaliza' : 'archiva'} igual con estas tareas pendientes.</>}
               </p>
             </div>
             <ul className="max-h-56 overflow-y-auto space-y-1">
