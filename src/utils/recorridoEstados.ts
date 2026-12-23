@@ -9,21 +9,19 @@ const MOVIMIENTO_ESTADO = /^(?:Cambio|Retroceso) de estado: (.+?) → (.+?)(?: �
  * Se reconstruye recorriendo los movimientos de cambio de estado: avanzar suma el
  * destino y volver a un estado ya recorrido descarta lo posterior.
  *
- * `ramas` son los estados que se eligen en una bifurcación. Solo se usa para
- * completar lo anterior al primer movimiento registrado (actuaciones de ejemplo sin
- * historial): ahí se toman los estados previos que no dependen de una elección.
+ * Lo anterior al primer movimiento registrado (actuaciones migradas) no tiene
+ * historial: ahí se ofrecen todos los estados anteriores del ciclo, incluidas las
+ * dos ramas de cada bifurcación, y el letrado elige.
  */
 export function getEstadosRecorridos(
   estados: EstadoProcesal[],
   timeline: Actividad[],
   estadoActual: string,
-  ramas: Set<string>,
 ): string[] {
   const porLabel = (label: string) => estados.find(e => e.label === label)?.codigo
   const previos = (codigo: string) =>
     estados
       .slice(0, Math.max(estados.findIndex(e => e.codigo === codigo), 0))
-      .filter(e => !ramas.has(e.codigo))
       .map(e => e.codigo)
 
   let camino: string[] = []

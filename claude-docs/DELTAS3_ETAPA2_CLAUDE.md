@@ -353,9 +353,22 @@ Fuente: docs `docs/Deltas3_Etapa2/HCM-318/SIAJ_HCM-318_1..4_*.docx`, textos marc
   aparece «Tareas pendientes» (Volver / Continuar igual). Después, si corresponde, el aviso del antecedente. «Finalizado» ya no se deshabilita por tareas en curso
   cuando es el siguiente estado del ciclo (demandas y LJ).
 - **Retroceso:** solo se ofrecen los estados recorridos (`src/utils/recorridoEstados.ts`, a partir de los movimientos «Cambio/Retroceso de estado»). No se puede
-  volver a la rama no elegida. Es retroceso si el destino está en ese recorrido (ya no se compara la posición en la lista). Las actuaciones de ejemplo sin
-  historial toman los estados anteriores que no dependen de una bifurcación.
+  volver a la rama no elegida. Es retroceso si el destino está en ese recorrido (ya no se compara la posición en la lista). Para lo que no tiene
+  historial ver los ajustes del 23/12 (abajo).
 - **Causales «Otra» / «Otro»:** aclaración obligatoria; se guarda como `Otra (texto)` en `causal_finalizacion`.
 - **Título del movimiento al finalizar:** «X → Finalizado — Causal: …» para todas las causales, también en la cascada del antecedente.
 - **Desarchivado:** sin cambios; «Volver a archivo» ya se puede sin cargar la actividad.
 - **Pendiente:** punto de SIGEJ en actuaciones existentes (a confirmar con Mesa SACO).
+
+## HCM-318 — Ajustes del 23/12/2026 al prototipo (rama `develop`)
+Fuente: docs y Excel de `docs/Deltas3_Etapa2/HCM-318/`, textos marcados «Ajuste 23/12/2026» (consultas 18 a 22 de desarrollo, GSP-1083).
+- **Punto 18, catálogo de tareas:** 647 tareas (hoja «Tareas» del Excel). Se quitaron 21 títulos y encabezados de las 4 Demandas y se actualizaron 212 textos a la
+  redacción del Excel, con los mismos ID (`src/data/estadosProcesales.ts`). La hoja «Equivalencias» es para la migración de desarrollo.
+- **Punto 19:** el estado «En Prueba» pasa a llamarse «Prueba» (el código no cambia).
+- **Punto 20, retroceso sin historial:** se ofrecen todos los estados anteriores del ciclo, incluidas las dos ramas de cada bifurcación, y el letrado elige. Lo mismo
+  para lo anterior al primer cambio registrado. Con historial no se ofrece la rama que no se eligió.
+- **Punto 21:** Lanzamientos Judicializados ya coincidía con el doc 1; sin cambios.
+- **Punto 22, «Mis actuaciones»:** el botón y la opción «★» del filtro dependen de tener letrado asociado, no del rol. Nuevo `Usuario.sinLetrado`, marcado en
+  Mesa SACO (UR_028 a UR_031) y en los Referentes Tentori (UR_026) y Struzka (UR_027); López sí tiene. Reparto aprobado por Cristian. Letrado y Asistente abren con
+  el botón activo; Coordinador y Referente, sin activar.
+- **«Limpiar filtros»:** vuelve al estado inicial del rol, aunque se haya entrado por un enlace de la Principal, y vacía el buscador.
