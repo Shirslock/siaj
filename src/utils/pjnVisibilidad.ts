@@ -1,32 +1,18 @@
 import type { ActuacionPjnSinCargar, NovedadPJN, Expediente, Usuario } from '../types'
 
-// Filtra las novedades PJN visibles para el usuario activo:
-// REFERENTE ve todas, COORDINADOR ve las de su área, ABOGADO solo las de sus
-// expedientes asignados. ADMINISTRATIVO no gestiona novedades procesales.
+// Novedades del módulo global (EF PJN, sección 3.3): solo las de causas asignadas
+// al usuario activo, sea cual sea su rol. ADMINISTRATIVO no gestiona novedades.
+// La regla puede volver a cambiar: tocar solo esta función (la usan la bandeja,
+// el contador del menú, la campana y el badge de la bandeja de actuaciones).
 export function filtrarNovedadesPorRol(
   novedades: NovedadPJN[],
   expedientes: Expediente[],
   usuario: Usuario | null | undefined
 ): NovedadPJN[] {
-  if (!usuario) return []
+  if (!usuario || usuario.rolSistema === 'ADMINISTRATIVO') return []
 
-  const expedienteById = new Map(expedientes.map(e => [e.id, e]))
-
-  return novedades.filter(n => {
-    const exp = expedienteById.get(n.expediente_id)
-    if (!exp) return false
-
-    switch (usuario.rolSistema) {
-      case 'REFERENTE':
-        return true
-      case 'COORDINADOR':
-        return usuario.areas.includes(exp.area)
-      case 'ABOGADO':
-        return exp.abogado_id === usuario.id
-      default:
-        return false
-    }
-  })
+  const asignadas = new Set(expedientes.filter(e => e.abogado_id === usuario.id).map(e => e.id))
+  return novedades.filter(n => asignadas.has(n.expediente_id))
 }
 
 // Filtra las alertas de "actuación en PJN sin cargar en SIAJ" visibles para el

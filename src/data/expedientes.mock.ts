@@ -806,6 +806,29 @@ export const EXPEDIENTES_MOCK: Expediente[] = [
     timeline: [{ id: 'P105_REC_01', expediente_id: 'P-0105/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Defensa penal recibida y asignada', descripcion: 'Defensa penal recibida por Mesa SACO y asignada al letrado.', fecha: addDays(-18), activo: true, subitems: [], estadoExpediente: 'ASIGNADO', creado_por: 'UR_028' }],
     intervinientes: [], documentos: [], vinculos: [],
   },
+  // ── Demo Novedades judiciales: BLG de C-0100/2026 (sin vínculo automático) y 2ª laboral de Pires ──
+  {
+    id: 'C-0601/2026', area: 'CIVIL' as Area, tipo: 'BENEFICIO_LITIGAR' as TipoGestion,
+    estado: 'INICIO', estadoProcesal: 'INICIO',
+    caratula: 'RODRIGUEZ MARIO OSCAR C/ SOFSA SA S/ BENEFICIO DE LITIGAR SIN GASTOS',
+    numero_ee_gde: 'EX-2026-01601-APN-DGJYA', numero_causa: '61.204/2026/1',
+    abogado_id: 'UR_004', fecha_recepcion: addDays(-12), es_principal: false, es_urgente: false,
+    campos_mesa: { mesa_tipo_intervencion: 'Demandada', mesa_parte_actora: 'RODRIGUEZ, Mario Oscar', mesa_parte_dem: 'SOFSA S.A.' },
+    campos_abogado: {},
+    timeline: [{ id: 'C0601_REC_01', expediente_id: 'C-0601/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Expediente recibido y asignado', descripcion: 'Actuación recibida por Mesa SACO y asignada al letrado.', fecha: addDays(-12), activo: true, subitems: [], estadoExpediente: 'ASIGNADO', creado_por: 'UR_028' }],
+    intervinientes: [], documentos: [], vinculos: [],
+  },
+  {
+    id: 'L-0601/2026', area: 'LABORAL' as Area, tipo: 'DEMANDA_LABORAL' as TipoGestion,
+    estado: 'INICIO', estadoProcesal: 'INICIO',
+    caratula: 'ACOSTA, Mariela c/ SOFSA S.A. s/ Accidente - Ley Especial',
+    numero_ee_gde: 'EX-2026-01602-APN-DGJYA', numero_causa: '52.118/2026',
+    abogado_id: 'UR_012', fecha_recepcion: addDays(-25), es_principal: false, es_urgente: false,
+    campos_mesa: { mesa_tipo_intervencion: 'Demandada', mesa_parte_actora: 'ACOSTA, Mariela', mesa_parte_dem: 'SOFSA S.A.' },
+    campos_abogado: {},
+    timeline: [{ id: 'L0601_REC_01', expediente_id: 'L-0601/2026', tipo: 'RECEPCION' as TipoActividad, titulo: 'Expediente recibido y asignado', descripcion: 'Actuación recibida por Mesa SACO y asignada al letrado.', fecha: addDays(-25), activo: true, subitems: [], estadoExpediente: 'ASIGNADO', creado_por: 'UR_028' }],
+    intervinientes: [], documentos: [], vinculos: [],
+  },
 ]
 
 // Alias para compatibilidad con imports existentes
