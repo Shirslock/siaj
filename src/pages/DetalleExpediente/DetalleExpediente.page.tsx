@@ -15,6 +15,7 @@ import { getEstadoProcesal, getEstadosProcesales, esEstadoArchivado, TIPOS_ANTEC
 import { getCausalesPorEstado } from '../../data/causalesFinalizacion'
 import { getEstadosRecorridos } from '../../utils/recorridoEstados'
 import { MAPA_INICIAR_JUICIO } from '../../utils/iniciarJuicio'
+import { liberarAntecedente, liberarPorCausa, tieneCausaReal } from '../../utils/ingestaIA'
 import { FUEROS_PENAL, getJuzgadosPorFuero } from '../../data/juzgadosPJN'
 import { getEtapasPenales } from '../../data/etapasPenales'
 import { DatosTab }          from './tabs/DatosTab'
@@ -22,6 +23,7 @@ import { VinculosTab }       from './tabs/VinculosTab'
 import { IntervinientesTab } from './tabs/IntervinientesTab'
 import { TimelineTab }       from './tabs/TimelineTab'
 import { DocumentosTab }     from './tabs/DocumentosTab'
+import { ExpedienteDigitalTab } from './tabs/ExpedienteDigitalTab'
 import { PrevisionTab }      from './tabs/PrevisionTab'
 import { AsistenteTab }      from './tabs/AsistenteTab'
 import Icon from '../../components/ui/Icon'
@@ -35,7 +37,7 @@ import { RUTAS } from '../../utils/routing'
 import { labelEstado } from '../../utils/estadoLabel'
 import { NovedadesPjnTab }  from './tabs/NovedadesPjnTab'
 
-type Tab = 'datos' | 'vinculos' | 'intervinientes' | 'timeline' | 'docs' | 'prevision' | 'asistente' | 'novedades_pjn'
+type Tab = 'datos' | 'vinculos' | 'intervinientes' | 'timeline' | 'docs' | 'expediente_digital' | 'prevision' | 'asistente' | 'novedades_pjn'
 type AccionMenu = 'estado' | 'causa' | 'desagrupar' | 'reasignar' | 'iniciar_juicio' | 'nueva_querella' | 'consultar_pjn'
 
 const ALL_JUZGADOS = [...JUZGADOS, ...TRIBUNALES, ...FISCALIAS, ...UFIS, ...COMISARIAS]
@@ -155,6 +157,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'timeline',       label: 'Línea de tiempo', icon: 'timeline' },
   { key: 'intervinientes', label: 'Intervinientes',  icon: 'people' },
   { key: 'docs',           label: 'Documentos',      icon: 'folder' },
+  { key: 'expediente_digital', label: 'Expediente digital', icon: 'description' }, // solo Penal
   { key: 'prevision',      label: 'Previsión',       icon: 'trending_up' },
   { key: 'vinculos',       label: 'Vinculados',      icon: 'account_tree' },
   { key: 'novedades_pjn',  label: 'Novedades judiciales',   icon: 'pjn' },
@@ -174,7 +177,7 @@ export default function DetalleExpedientePage() {
 
     const tabValida = (v: string | null): v is Tab =>
     v === 'datos' || v === 'vinculos' || v === 'intervinientes' ||
-    v === 'timeline' || v === 'docs' || v === 'prevision' ||
+    v === 'timeline' || v === 'docs' || v === 'expediente_digital' || v === 'prevision' ||
     v === 'asistente' || v === 'novedades_pjn'
   const tabInicial: Tab = tabValida(searchParams.get('tab'))
     ? searchParams.get('tab') as Tab
@@ -342,7 +345,7 @@ export default function DetalleExpedientePage() {
       }
       setMotivoEstado('')
     }
-    if (a === 'causa')  setNuevaCausa(exp!.numero_causa ?? '')
+    if (a === 'causa')  setNuevaCausa(tieneCausaReal(exp!) ? exp!.numero_causa ?? '' : '')
     if (a === 'reasignar') setNuevoAbogado(exp!.abogado_id ?? '')
     if (a === 'iniciar_juicio') {
       setFormJuicio(p => ({ ...p, caratula: exp!.caratula, numero_causa: exp!.numero_causa ?? '' }))
@@ -621,7 +624,21 @@ export default function DetalleExpedientePage() {
   }
 
   function confirmarCausa() {
-    actualizarExpediente(exp!.id, { numero_causa: nuevaCausa.trim() || null })
+    const provisoria = exp!.numero_causa && !tieneCausaReal(exp!) ? exp!.numero_causa : null
+    if (provisoria && nuevaCausa.trim()) {
+      // Derivada de «Iniciar Juicio» sin número: la causa provisoria (id del antecedente) se reemplaza
+      // por el número real en todas las actuaciones agrupadas (antecedente + derivada).
+      useExpedientesStore.getState().renombrarAgrupador(provisoria, nuevaCausa.trim())
+      actualizarExpediente(exp!.id, {
+        es_principal: true,
+        campos_mesa: { ...exp!.campos_mesa, mesa_num_causa: nuevaCausa.trim() },
+      })
+    } else {
+      actualizarExpediente(exp!.id, { numero_causa: nuevaCausa.trim() || null })
+    }
+    // Una derivada que recibe su número de causa real genera el agrupador: se liberan sus documentos
+    // en espera y los del antecedente (regla «una actuación sin causa no envía documentos»).
+    liberarPorCausa(exp!.id)
     toast.success('N° Causa actualizado.')
     setAccion(null)
   }
@@ -778,6 +795,9 @@ export default function DetalleExpedientePage() {
         destinatarioId: u.id,
       })
     })
+
+    // Se generó el agrupador causa: los documentos del antecedente que esperaban salen al asistente.
+    if (tieneCausaReal) liberarAntecedente(exp!.id)
 
     toast.success(`Actuación ${idNuevo} creada (${labelDestino}).`, { autoClose: 6000 })
     setAccion(null)
@@ -1036,7 +1056,7 @@ export default function DetalleExpedientePage() {
                 <div className="absolute right-0 z-40 mt-1 w-52 bg-white border border-gray-200 rounded-md shadow-lg py-1">
                   {[
                     { key: 'estado' as AccionMenu,    icon: 'swap_horiz',    label: 'Cambiar estado',  show: true },
-                    { key: 'causa' as AccionMenu,     icon: 'link',          label: 'Agrupar a causa', show: !exp.numero_causa },
+                    { key: 'causa' as AccionMenu,     icon: 'link',          label: exp.numero_causa ? 'Cargar N° de causa' : 'Agrupar a causa', show: !exp.numero_causa || (!!exp.antecedente_id && !tieneCausaReal(exp)) },
                     { key: 'desagrupar' as AccionMenu,icon: 'link_off',      label: 'Desagrupar',      show: !!exp.numero_causa },
                     { key: 'reasignar' as AccionMenu, icon: 'person_search', label: 'Reasignar',       show: puedeReasignar(usuarioActivo) },
                     { key: 'iniciar_juicio' as AccionMenu, icon: 'gavel', label: 'Iniciar Juicio', show: TIPOS_CON_JUICIO.has(exp.tipo) && (exp.estadoProcesal ?? exp.estado) === 'JUICIO_INICIADO' && !exp.id_juicio_derivado },
@@ -1071,7 +1091,7 @@ export default function DetalleExpedientePage() {
 
         {/* Tabs (PRD §8.2) */}
         <div className="flex gap-1 mt-3 -mb-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {TABS.map(t => (
+          {TABS.filter(t => t.key !== 'expediente_digital' || exp.area === 'PENAL').map(t => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
@@ -1124,6 +1144,7 @@ export default function DetalleExpedientePage() {
       {tab === 'intervinientes' && <IntervinientesTab  exp={exp} />}
       {tab === 'timeline'       && <TimelineTab        exp={exp} />}
       {tab === 'docs'           && <DocumentosTab      exp={exp} />}
+      {tab === 'expediente_digital' && exp.area === 'PENAL' && <ExpedienteDigitalTab exp={exp} />}
       {tab === 'prevision'      && <PrevisionTab       exp={exp} />}
       {tab === 'novedades_pjn'  && <NovedadesPjnTab exp={exp} />}
       {tab === 'asistente'      && <AsistenteTab       exp={exp} />}

@@ -6,6 +6,7 @@ import { useExpedientesStore } from '../../store/expedientes.store'
 import { useUIStore } from '../../store/ui.store'
 import { RUTAS } from '../../utils/routing'
 import { formatFecha } from '../../utils/format'
+import { numeroDemandaDeBlg } from '../../utils/numeroCausa'
 import { esNovedadVencida, diasDesdeDeteccion } from '../../utils/pjnVencimiento'
 import { ROLES_INTERVINIENTE, TIPOS_DOC_INTERVINIENTE } from '../../data/catalogos'
 import { AgregarIntervinienteModal } from '../expedientes/AgregarIntervinienteModal'
@@ -55,6 +56,9 @@ export function NovedadPjnCard({ novedad, mostrarActuacion = false, selMode = fa
 
   const pendiente = novedad.estado === 'pendiente'
   const vencida = esNovedadVencida(novedad)
+  const esBlg = novedad.origen_deteccion === 'Vinculados (BLG)'
+  // Informativo: el vínculo con la demanda lo carga el letrado en la solapa Vinculados.
+  const numeroDemanda = esBlg ? numeroDemandaDeBlg(exp?.numero_causa) : null
 
   const metadata = [
     novedad.oficina ? `Oficina: ${novedad.oficina}` : null,
@@ -103,6 +107,14 @@ export function NovedadPjnCard({ novedad, mostrarActuacion = false, selMode = fa
                 <Icon name={novedad.origen_organismo === 'MEV' ? 'inbox' : 'refresh'} size={9} />
                 {novedad.origen_organismo}
               </span>
+              {esBlg && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700">
+                  BLG
+                </span>
+              )}
+              {numeroDemanda && (
+                <span className="text-[10px] text-gray-500">Demanda N° {numeroDemanda}</span>
+              )}
             </div>
             <p className="text-sm font-semibold text-gray-800">{novedad.detalle}</p>
             {metadata && (
@@ -165,15 +177,17 @@ export function NovedadPjnCard({ novedad, mostrarActuacion = false, selMode = fa
                     .filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => setIntervinienteAAgregar(p)}>
-                Agregar a Intervinientes
-              </Button>
+              {!selMode && (
+                <Button variant="secondary" size="sm" onClick={() => setIntervinienteAAgregar(p)}>
+                  Agregar a Intervinientes
+                </Button>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      {pendiente ? (
+      {pendiente ? !selMode && (
         <>
           <textarea
             className="field-input w-full text-sm resize-y mb-3"

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import type { Expediente, Actividad, TipoActividad, Tarea, Reply, LogAuditoria } from '../../../types'
+import type { Expediente, Actividad, TipoActividad, Tarea, Reply, LogAuditoria, AdjuntoRef } from '../../../types'
 import { getUsuarioById, getNombreCompleto } from '../../../data/usuarios'
 import { TimelinePenal } from './TimelinePenal'
 import { useExpedientesStore } from '../../../store/expedientes.store'
@@ -17,10 +17,13 @@ import { useSolicitudesStore, PERSONAS_POR_AREA } from '../../../store/tareas.st
 import { useNotificacionesStore } from '../../../store/notificaciones.store'
 import { SolicitudForm, BLANK_SOLICITUD } from '../../../components/SolicitudForm'
 import { GenerarEscritoModal } from '../../../components/escritos/GenerarEscritoModal'
-import { AdjuntosInput } from '../../../components/ui/AdjuntosInput'
+import { AdjuntosCatalogados, useClasesDocumento } from '../../../components/ui/CatalogarDocumento'
+import { validarCatalogacion, type ArchivoCatalogado } from '../../../utils/catalogacion'
+import { contextoCatalogacion, registrarAdjuntos } from '../../../utils/ingestaIA'
+import { CLASE_POR_TIPO_ACTIVIDAD, claseSugeridaTarea } from '../../../data/clasesDocumento'
 import { StepperPRD, type PasoStepper } from '../../../components/timeline/StepperPRD'
 import { EtapasAcordeon, type EtapaTL } from '../../../components/timeline/EtapasAcordeon'
-import { aAdjuntoRef, adjuntosDeActividad } from '../../../utils/validarAdjuntos'
+import { adjuntosDeActividad } from '../../../utils/validarAdjuntos'
 
 interface Props { exp: Expediente }
 
@@ -192,6 +195,8 @@ function TareasEtapa({
 // ── Panel lateral de tarea ───────────────────────────────────────────────────
 
 function TareaDetailPanel({
+  exp,
+  estadoCodigo,
   tarea,
   estadoLabel,
   cambiosLocales,
@@ -199,19 +204,30 @@ function TareaDetailPanel({
   onGuardar,
   onCerrar,
 }: {
+  exp: Expediente
+  estadoCodigo: string
   tarea: Tarea
   estadoLabel: string
   cambiosLocales: Partial<Tarea>
   setCambiosLocales: React.Dispatch<React.SetStateAction<Partial<Tarea>>>
-  onGuardar: () => void
+  onGuardar: (adjuntosNuevos: AdjuntoRef[]) => void
   onCerrar: () => void
 }) {
   // Adjuntos múltiples de la tarea: los ya guardados + los que se sumen en esta edición.
-  const [archivosNuevos, setArchivosNuevos] = useState<File[]>([])
-  useEffect(() => { setArchivosNuevos([]) }, [tarea.id])
-  function cambiarArchivosNuevos(files: File[]) {
-    setArchivosNuevos(files)
-    setCambiosLocales(p => ({ ...p, adjuntos: [...(tarea.adjuntos ?? []), ...files.map(aAdjuntoRef)] }))
+  // Asistente IA (SPEC-IA-03): cada archivo se cataloga y crea un Documento al guardar.
+  const clasesDoc = useClasesDocumento()
+  const ctxCatalogo = contextoCatalogacion(exp, 'TAREA', claseSugeridaTarea(tarea.id, tarea.nombre, estadoCodigo))
+  const [archivosNuevos, setArchivosNuevos] = useState<ArchivoCatalogado[]>([])
+  const [errCatalogo, setErrCatalogo] = useState(false)
+  useEffect(() => { setArchivosNuevos([]); setErrCatalogo(false) }, [tarea.id])
+  function guardarConAdjuntos() {
+    const err = validarCatalogacion(archivosNuevos, ctxCatalogo, clasesDoc)
+    if (err) { setErrCatalogo(true); toast.error(err, { autoClose: 6000 }); return }
+    const refs = archivosNuevos.length > 0
+      ? registrarAdjuntos(exp.id, archivosNuevos, ctxCatalogo, tarea.id, `Tarea: ${tarea.nombre}`)
+      : []
+    setArchivosNuevos([])
+    onGuardar(refs)
   }
   const estadoLocal = cambiosLocales.estado ?? tarea.estado ?? 'sin_estado'
   const urgenciaLocal = calcularUrgencia(
@@ -467,7 +483,13 @@ function TareaDetailPanel({
                 ))}
               </div>
             )}
-            <AdjuntosInput archivos={archivosNuevos} onChange={cambiarArchivosNuevos} compacto />
+            <AdjuntosCatalogados
+              items={archivosNuevos}
+              onChange={setArchivosNuevos}
+              ctx={ctxCatalogo}
+              mostrarErrores={errCatalogo}
+              compacto
+            />
           </div>
         </div>
 
@@ -480,7 +502,7 @@ function TareaDetailPanel({
             Cancelar
           </button>
           <button
-            onClick={onGuardar}
+            onClick={guardarConAdjuntos}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-700 text-white hover:opacity-90 transition-opacity"
           >
             <Icon name="save" size={14} />
@@ -585,7 +607,9 @@ export function TimelineTab({ exp }: Props) {
   const [cambiosLocales, setCambiosLocales] = useState<Partial<Tarea>>({})
   const [modalNuevaActividad, setModalNuevaActividad] = useState(false)
   const [formAct, setFormAct] = useState(BLANK_ACT)
-  const [adjuntosNuevaAct, setAdjuntosNuevaAct] = useState<File[]>([])
+  const [adjuntosNuevaAct, setAdjuntosNuevaAct] = useState<ArchivoCatalogado[]>([])
+  const [errCatalogoAct, setErrCatalogoAct] = useState(false)
+  const clasesDoc = useClasesDocumento()
   const [esImpulsorio, setEsImpulsorio] = useState(false)
   const [filtroTab, setFiltroTab] = useState<FiltroTab>('todo')
   const [busqueda, setBusqueda] = useState('')
@@ -851,9 +875,12 @@ export function TimelineTab({ exp }: Props) {
     return tareasMap[keyAnterior] ?? act.tareasSnapshot ?? []
   }
 
-  function guardarTarea() {
+  function guardarTarea(adjuntosNuevos: AdjuntoRef[] = []) {
     if (!tareaSeleccionada) return
-    actualizarTarea(exp.id, estadoCodigo, tareaSeleccionada.id, cambiosLocales)
+    actualizarTarea(exp.id, estadoCodigo, tareaSeleccionada.id, {
+      ...cambiosLocales,
+      ...(adjuntosNuevos.length > 0 ? { adjuntos: [...(tareaSeleccionada.adjuntos ?? []), ...adjuntosNuevos] } : {}),
+    })
     const rangoFinal = cambiosLocales.rango_aviso ?? tareaSeleccionada.rango_aviso
     const fechaAvisoFinal = cambiosLocales.fecha_aviso ?? tareaSeleccionada.fecha_aviso
     if (fechaAvisoFinal && rangoFinal && usuarioActivo?.id) {
@@ -891,15 +918,22 @@ export function TimelineTab({ exp }: Props) {
 
   function agregarNuevaActividad() {
     if (!formAct.titulo.trim() || !formAct.descripcion.trim()) return
+    const ctxAct = contextoCatalogacion(exp, 'ACTIVIDAD', CLASE_POR_TIPO_ACTIVIDAD[formAct.tipo] ?? null)
+    const errCat = validarCatalogacion(adjuntosNuevaAct, ctxAct, clasesDoc)
+    if (errCat) { setErrCatalogoAct(true); toast.error(errCat, { autoClose: 6000 }); return }
+    const actId = `ACT_${Date.now()}`
+    const refsAdjuntos = adjuntosNuevaAct.length > 0
+      ? registrarAdjuntos(exp.id, adjuntosNuevaAct, ctxAct, actId, `Actividad: ${formAct.titulo}`)
+      : []
     const act: Actividad = {
-      id: `ACT_${Date.now()}`,
+      id: actId,
       expediente_id: exp.id,
       tipo: formAct.tipo,
       titulo: formAct.titulo,
       descripcion: formAct.descripcion,
       fecha: formAct.fecha,
       doc_gde: formAct.doc_gde.trim() || null,
-      ...(adjuntosNuevaAct.length > 0 ? { adjuntos: adjuntosNuevaAct.map(aAdjuntoRef) } : {}),
+      ...(refsAdjuntos.length > 0 ? { adjuntos: refsAdjuntos } : {}),
       subitems: [],
       activo: false,
       creado_por: usuarioActivo?.id,
@@ -919,6 +953,7 @@ export function TimelineTab({ exp }: Props) {
     cerrarModal()
     setFormAct(BLANK_ACT)
     setAdjuntosNuevaAct([])
+    setErrCatalogoAct(false)
     setEscritoIdSeleccionado(null)
   }
 
@@ -1293,6 +1328,8 @@ export function TimelineTab({ exp }: Props) {
         {/* ── Panel lateral tarea ── */}
         {tareaSeleccionada && estadoProcesal && (
           <TareaDetailPanel
+            exp={exp}
+            estadoCodigo={estadoCodigo}
             tarea={tareaSeleccionada}
             estadoLabel={estadoProcesal.label}
             cambiosLocales={cambiosLocales}
@@ -1501,7 +1538,12 @@ export function TimelineTab({ exp }: Props) {
           )}
           <div>
             <label className="field-label">Adjuntos</label>
-            <AdjuntosInput archivos={adjuntosNuevaAct} onChange={setAdjuntosNuevaAct} />
+            <AdjuntosCatalogados
+              items={adjuntosNuevaAct}
+              onChange={setAdjuntosNuevaAct}
+              ctx={contextoCatalogacion(exp, 'ACTIVIDAD', CLASE_POR_TIPO_ACTIVIDAD[formAct.tipo] ?? null)}
+              mostrarErrores={errCatalogoAct}
+            />
           </div>
 
           {exp.es_juicio_iniciado && !exp.id_juicio_derivado && (

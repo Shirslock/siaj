@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAltaForm } from './useAltaForm'
 import { useUIStore } from '../../store/ui.store'
@@ -12,6 +12,12 @@ import { CAMPOS_COMUNES_MESA, getCamposFormulario } from '../../data/formularios
 import { RUTAS } from '../../utils/routing'
 import type { Area, Canal, TipoGestion } from '../../types'
 import Icon from '../../components/ui/Icon'
+import { toast } from 'react-toastify'
+import { BloqueCatalogacion, detalleArchivo, useClasesDocumento } from '../../components/ui/CatalogarDocumento'
+import { conClase, contarPaginas, erroresDe, nuevoArchivoCatalogado, validarCatalogacion, type ArchivoCatalogado } from '../../utils/catalogacion'
+import { contextoCatalogacion } from '../../utils/ingestaIA'
+import { claseSugeridaAlta } from '../../data/clasesDocumento'
+import { formatearTamano } from '../../utils/validarAdjuntos'
 
 const AREAS: { id: Area; label: string }[] = [
   { id: 'CIVIL',   label: 'Civil' },
@@ -118,11 +124,49 @@ export default function AltaExpedientePage({ modoAbogadoPenal = false }: Props) 
     [area]
   )
 
+  // ── Asistente IA (SPEC-IA-03): catalogar el documento del alta ──
+  // Mesa SACO elige la clase; la ingesta es automática según la clase (nadie elige la opción de IA).
+  // El prototipo no crea la actuación al confirmar, así que acá no se crea el Documento.
+  const clasesDoc = useClasesDocumento()
+  const ctxAlta = contextoCatalogacion(
+    { tipo: (tipo || 'OTRAS') as TipoGestion, area: (area || 'CIVIL') as Area },
+    'ALTA',
+    tipo && area ? claseSugeridaAlta(tipo, area) : null,
+  )
+  const [catalogo, setCatalogo] = useState<ArchivoCatalogado | null>(null)
+  const [claseManual, setClaseManual] = useState(false)
+  const [errCatalogo, setErrCatalogo] = useState(false)
+  // Si cambia el tipo de gestión, se vuelve a precargar la clase (salvo que Mesa ya la haya elegido).
+  useEffect(() => {
+    setCatalogo(c => (c && !claseManual ? conClase(c, ctxAlta.clasePrecargada, ctxAlta, clasesDoc) : c))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipo, area])
+
+  async function catalogarArchivo(file: File) {
+    const item = nuevoArchivoCatalogado(file, ctxAlta, clasesDoc)
+    setCatalogo(item)
+    setClaseManual(false)
+    const paginas = await contarPaginas(file)
+    setCatalogo(c => (c && c.key === item.key
+      ? { ...c, paginas, paginasEstado: paginas == null ? 'no_verificable' : 'ok' }
+      : c))
+  }
+
   function handleFile(file: File | null) {
-    if (!file) { setArchivo(null); return }
+    if (!file) { setArchivo(null); setCatalogo(null); return }
     if (file.type !== 'application/pdf') return
     if (file.size > 10 * 1024 * 1024) return
     setArchivo(file)
+    void catalogarArchivo(file)
+  }
+
+  function revisarYEnviar() {
+    if (!validate()) return
+    if (catalogo) {
+      const err = validarCatalogacion([catalogo], ctxAlta, clasesDoc)
+      if (err) { setErrCatalogo(true); toast.error(err, { autoClose: 6000 }); return }
+    }
+    setModalRevision(true)
   }
 
   const showSections = !!tipo
@@ -366,11 +410,25 @@ export default function AltaExpedientePage({ modoAbogadoPenal = false }: Props) 
                 <button
                   type="button"
                   className="text-green-700 hover:text-green-900 transition-colors ml-auto"
-                  onClick={() => setArchivo(null)}
+                  onClick={() => { setArchivo(null); setCatalogo(null) }}
                 >
                   <Icon name="close" size={20} />
                 </button>
               </div>
+            )}
+
+            {archivo && catalogo && (
+              <BloqueCatalogacion
+                nombre={archivo.name}
+                detalle={detalleArchivo(catalogo.paginas, formatearTamano(archivo.size), catalogo.paginasEstado === 'contando')}
+                clase={catalogo.clase}
+                ingesta={catalogo.ingesta}
+                ctx={ctxAlta}
+                clases={clasesDoc}
+                errores={erroresDe(catalogo, ctxAlta, clasesDoc)}
+                mostrarErrores={errCatalogo}
+                onClase={clase => { setClaseManual(true); setCatalogo(c => c && conClase(c, clase, ctxAlta, clasesDoc)) }}
+              />
             )}
           </div>
 
@@ -379,7 +437,7 @@ export default function AltaExpedientePage({ modoAbogadoPenal = false }: Props) 
             <Button variant="secondary" onClick={() => navigate(rutaVolver)}>
               Cancelar
             </Button>
-            <Button variant="primary" onClick={() => { if (validate()) setModalRevision(true) }}>
+            <Button variant="primary" onClick={revisarYEnviar}>
               Revisar y enviar
             </Button>
           </div>

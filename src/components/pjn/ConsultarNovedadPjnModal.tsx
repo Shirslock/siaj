@@ -24,7 +24,7 @@ export function ConsultarNovedadPjnModal({ expediente, open, onClose }: Props) {
   const [corridaId, setCorridaId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
 
-  const restantes = usuarioActivo ? consultasRestantesHoy(usuarioActivo.id) : 0
+  const restantes = usuarioActivo ? consultasRestantesHoy(usuarioActivo.id, expediente.id) : 0
   const sinCupo = restantes <= 0
 
   function resetForm(limpiarUsuario: boolean) {
@@ -72,7 +72,7 @@ export function ConsultarNovedadPjnModal({ expediente, open, onClose }: Props) {
               <div className="rounded-lg bg-red-50 border border-red-200/60 px-4 py-3 flex items-start gap-2.5">
                 <Icon name="error" size={18} className="text-red-600 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-red-700">
-                  Alcanzaste el límite de {MAX_CONSULTAS_DIARIAS} consultas manuales por hoy. Volvé a intentarlo mañana.
+                  Alcanzaste el límite de {MAX_CONSULTAS_DIARIAS} consultas manuales por hoy para esta actuación. Volvé a intentarlo mañana.
                 </p>
               </div>
               <div className="flex items-center justify-end">
@@ -82,7 +82,7 @@ export function ConsultarNovedadPjnModal({ expediente, open, onClose }: Props) {
           ) : (
             <>
               <p className="text-xs text-gray-500">
-                Te quedan {restantes} de {MAX_CONSULTAS_DIARIAS} consultas hoy.
+                Te quedan {restantes} de {MAX_CONSULTAS_DIARIAS} consultas hoy para esta actuación.
               </p>
 
               <div>

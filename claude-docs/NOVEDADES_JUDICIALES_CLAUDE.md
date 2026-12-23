@@ -137,17 +137,14 @@ badges "SOLICITUD"/"RESPUESTA" ya existentes, junto al título de la actividad:
 No se tocó el ícono circular (el dot a la izquierda de cada actividad) — con el badge de
 texto alcanza, para no over-diseñar.
 
-## Visibilidad por rol (`filtrarNovedadesPorRol`)
+## Visibilidad en el módulo global (`filtrarNovedadesPorRol`)
 
-Centralizada en `src/utils/pjnVisibilidad.ts`, usada por la bandeja central, el Sidebar
-(contador), el badge de `BandejaAbogado` y la campana del Topbar — evita reimplementar la
-regla en cada lugar:
-
-- **REFERENTE**: ve todas.
-- **COORDINADOR**: ve las de expedientes cuya `area` esté en `usuario.areas`.
-- **ABOGADO**: ve solo las de expedientes con `abogado_id === usuario.id`.
-- **ADMINISTRATIVO**: no accede al módulo (Mesa SACO no gestiona novedades procesales) — no
-  está en `ROL_ACCESOS.ADMINISTRATIVO.nav`.
+EF PJN, sección 3.3: **solo las novedades de causas asignadas al usuario activo, sea cual sea su
+rol**. Coordinador y Referente ya no ven las de su área ni todas. ADMINISTRATIVO no accede.
+La usan la bandeja, el contador del menú, la campana y el badge de la bandeja de actuaciones.
+La pestaña dentro de una actuación muestra sus movimientos a quien puede abrirla.
+**La regla puede volver a cambiar** (Cristian la va a hablar): tocar solo esa función.
+La visibilidad de las alertas de causas sin cargar no cambió.
 
 ## Causa en PJN sin cargar en SIAJ (`ActuacionPjnSinCargar`)
 
@@ -190,7 +187,7 @@ algún día se decide conectar un flujo real de linking; no es código muerto po
 a propósito.
 
 - **Store**: `usePjnStore().actuacionesSinCargar` (mock: `ACTUACIONES_PJN_SIN_CARGAR_MOCK`,
-  3 causas fantasma en `pjnNovedades.mock.ts`). Acciones `descartarAlerta(id, usuarioId)` y
+  4 causas fantasma en `pjnNovedades.mock.ts`, una de ellas un BLG). Acciones `descartarAlerta(id, usuarioId)` y
   `resolverAlerta(id, usuarioId)`.
 - **UI**: bloque "Actuaciones en PJN sin cargar en SIAJ (N)" en
   `NovedadesPJN.page.tsx`, separado de los grupos de novedades normales — una card simple por
@@ -237,61 +234,56 @@ similar instalada).
   tocaron** — ya filtran por `estado === 'pendiente'`, que sigue incluyendo las vencidas (el
   único cambio de comportamiento es el filtro por defecto de la bandeja central).
 
+## Filtros de la bandeja
+
+Además de Pendientes/Vencidas/Todas, combinables y con «Limpiar filtros»: texto libre (detalle,
+tipo, oficina, carátula, N° de causa, id e intervinientes; ignora acentos), «Ocultar movimientos
+internos», causa, rango de fecha **del movimiento** y «Con documento». No afectan al bloque de
+causas sin cargar.
+
+«Ocultar movimientos internos» arranca sin marcar. Oculta solo MOVIMIENTO, EVENTO, PASE y
+RECEPCION PASE (lista única en `src/utils/pjnMovimientosInternos.ts`); todo lo demás se ve siempre,
+incluidos CAMBIO DE ESTADO DE EXPEDIENTE y los tipos desconocidos. Marcada, indica cuántos oculta
+dentro de la vista actual y los demás filtros. Reemplazó a los tres grupos de movimientos.
+
+Disposición: encabezado (título, contadores y PJN/MEV); debajo Pendientes/Vencidas/Todas y «Modo
+selección»; caja de filtros en dos renglones (campos con etiqueta en grilla de 4, 2 o 1 columnas;
+casillas y «Limpiar filtros», siempre visible y deshabilitado sin filtros). En modo selección, una
+sola barra fija al desplazarse, con «Seleccionar todas», cantidad marcada y las acciones.
+
 ## Selección masiva — aplicar/descartar en lote
 
-Selección **libre en toda la bandeja** — cruza expedientes y corridas, no se limita al
-filtro o grupo que se esté viendo. En modo masivo **no hay edición de texto por ítem**: se
-aplica `novedad.detalle` tal cual, mismo fallback que ya usa `aplicarNovedad` cuando no le
-pasás `textoFinal`.
+- En modo selección las tarjetas pendientes no muestran el texto editable ni «Descartar» / «Aplicar»,
+  y los intervinientes van sin «Agregar a Intervinientes»: en lote se aplica el texto original. Lo
+  editado sin aplicar se conserva al salir del modo.
+- En modo selección, «Seleccionar todas (N)» marca las pendientes visibles con los filtros puestos;
+  cada grupo causa/corrida tiene su casilla. Ambas muestran estado parcial: desde parcial marcan
+  todas; con todas marcadas, desmarcan.
+- Cambiar un filtro, la solapa PJN/MEV, Pendientes/Vencidas/Todas o el usuario limpia la selección:
+  nunca queda marcado algo que no se ve.
+- El modal de aplicar muestra total, actuaciones impactadas y cantidad por tipo de movimiento. No
+  hay edición individual: se aplica `novedad.detalle`.
+- Store: `aplicarNovedades` / `descartarNovedades` (solo ids que sigan `pendiente`). El id de la
+  actividad creada deriva del de la novedad (`PJN_ACT_<id>`), así no se repite al aplicar en lote.
 
-- **Store**: `aplicarNovedades(ids, usuarioId)` / `descartarNovedades(ids, usuarioId)`
-  (`pjn.store.ts`) — batch actions que reusan `aplicarNovedad`/`descartarNovedad` por id
-  internamente (no duplican la lógica de creación de actividad ni de metadata), filtrando a
-  los ids que sigan `estado === 'pendiente'` en el momento de ejecutar (por si algo cambió
-  entre que se tildó y se confirmó — otra pestaña, otro usuario del mock, etc.).
-- **`NovedadPjnCard.tsx`**: props opcionales `selMode?`, `selected?`, `onToggleSelect?`.
-  Cuando `selMode && pendiente` renderiza un checkbox; el flujo individual existente
-  (`<textarea>` + Aplicar/Descartar por ítem) sigue funcionando igual y convive con la
-  selección — no se tocó nada de esa lógica. La instancia de esta card dentro de
-  `ConsultarNovedadPjnModal.tsx` (resultados de consulta manual) **no** tiene selección —
-  fuera de alcance de esta iteración.
-- **`NovedadesPJN.page.tsx`**: toggle "Modo selección" en la barra de filtros; al activarlo
-  aparece el checkbox en las cards `pendiente` (respetando el filtro Pendientes/Vencidas/
-  Todas actual, pero el `Set<string>` de seleccionados no se limpia al cambiar de filtro).
-  Con `seleccionados.size > 0` aparece una barra de acción "N seleccionadas" con "Aplicar
-  seleccionadas" / "Descartar seleccionadas" / "Cancelar selección".
-  - **Aplicar seleccionadas**: abre un modal de confirmación con la cantidad de novedades y
-    de expedientes distintos que va a impactar, más la advertencia de que se aplica el texto
-    tal cual (sin edición individual). Al confirmar llama a `aplicarNovedades`, limpia la
-    selección y muestra un toast resumen.
-  - **Descartar seleccionadas**: mismo patrón con `descartarNovedades`, confirmación más
-    liviana (sin la advertencia de texto, no aplica).
+## BLG (Beneficio de Litigar sin Gastos)
+
+- Es una causa independiente: actuación propia (`BENEFICIO_LITIGAR`) con N° con sufijo y sus propias
+  novedades. No se anida ni se vincula sola: el letrado la vincula a mano en Vinculados.
+- `origen_deteccion: 'Favoritos' | 'Vinculados (BLG)'` en `NovedadPJN` (opcional en las alertas de
+  causa sin cargar). Las del BLG muestran la etiqueta «BLG» y «Demanda N°» (el número sin sufijo).
+- `src/utils/numeroCausa.ts`: `parseNumeroCausa`, `mismaCausa`, `numeroDemandaDeBlg`. Ignoran ceros
+  a la izquierda y puntos de miles, `/` y `-` valen lo mismo, el sufijo es un componente propio y la
+  sigla de fuero solo se compara si la traen los dos. `mismaCausa` todavía no la usa ninguna pantalla
+  (no hay matching contra el PJN en el prototipo).
+- Otros vinculados (cuadernos de prueba) y recursos no se muestran.
 
 ## Límite de consultas manuales diarias
 
-Decisión de negocio: **3 consultas manuales exitosas por letrado por día**
-(`MAX_CONSULTAS_DIARIAS`, `pjn.store.ts`), sumando **todas** las causas que consulte — el
-límite es por usuario, no por causa. Solo cuentan los intentos **exitosos** (con o sin
-novedades encontradas); un error de credenciales no consume cupo y se puede reintentar
-libremente.
-
-- **Store**: `consultasManualesPorUsuario: Record<usuarioId, { fecha: string; cantidad:
-  number }>` — un contador por usuario que se resetea solo (si la `fecha` guardada no es
-  hoy, cuenta como 0 usadas; no hay job de reseteo, es lazy). `consultasRestantesHoy(usuarioId)`
-  devuelve `MAX_CONSULTAS_DIARIAS - usadasHoy`.
-- **`consultarNovedadIndividual(expediente, credenciales, usuarioId)`** ahora recibe
-  `usuarioId` (mismo patrón que `aplicarNovedad`/`descartarNovedad`/`descartarAlerta`):
-  - Si no queda cupo, rechaza de entrada (`throw`) **sin llamar** a
-    `simularConsultaManualPjn` — no gasta la simulación de latencia por nada.
-  - Si `simularConsultaManualPjn` resuelve (éxito, incluso `novedades: []`), incrementa el
-    contador del usuario/hoy.
-  - Si rechaza (credenciales inválidas), **no** incrementa — se puede reintentar sin costo.
-- **`ConsultarNovedadPjnModal.tsx`**: ahora importa `useUIStore` para leer
-  `usuarioActivo.id` (antes no lo necesitaba). En la etapa `form` muestra "Te quedan X de 3
-  consultas hoy."; si `X <= 0`, en vez del formulario de usuario/contraseña muestra
-  directamente el mensaje de límite alcanzado + botón Cerrar — no hace falta que el letrado
-  escriba credenciales para enterarse de que no le quedan intentos (el guard del store
-  también está, por las dudas, pero la UI ya evita el intento antes).
+EF PJN, sección 3.2: **3 consultas manuales exitosas por día, por usuario y por actuación**
+(`MAX_CONSULTAS_DIARIAS`, `pjn.store.ts`). Un error de credenciales no consume cupo. Contador
+`consultasManuales` con clave `usuario|actuación`; `consultasRestantesHoy(usuarioId, expedienteId)`.
+El modal avisa cuántas quedan para esa actuación y bloquea el formulario sin cupo.
 
 ## Intervinientes desde una novedad (`IntervinientePjnCrudo`)
 
@@ -454,46 +446,19 @@ genérico `CatalogoPanel` — ver `CLAUDE_root.md` sección 17).
 
 ## Datos del mock
 
-25 movimientos crudos sobre 3 actuaciones con `numero_causa` real, agrupados en 4 corridas
-(`corrida_id`); los 25 son `origen_organismo: 'PJN'` (ver "Solapas PJN / MEV" arriba — no hay
-mock de MEV, esa solapa es un estado vacío real):
+27 movimientos **ficticios** con el estilo de la salida del script (los JSON reales tienen datos
+personales y no se copian al repo). Fechas relativas a hoy; una sola vencida (PJN_001).
 
-| Actuación | Área | Letrado | Corrida | Movimientos |
-|---|---|---|---|---|
-| C-0100/2026 | CIVIL | UR_004 (Casano) | `RUN_C0100_20250619` (detectada 19/06/2025 — vieja a propósito) | PJN_001–PJN_005 |
-| C-0100/2026 | CIVIL | UR_004 (Casano) | `RUN_C0100_20260718` (detectada 28/08/2026, "ruidosa" — 10 movimientos, un solo hito sustantivo) | PJN_006–PJN_015 |
-| L-0100/2026 | LABORAL | UR_012 (Pires) | `RUN_L0100_20260821` (detectada 01/09/2026 — hoy, ilustrativa) | PJN_016–PJN_020 |
-| P-0100/2026 | PENAL | UR_019 (Desideri) | `RUN_P0100_20260823` (detectada 30/08/2026, ilustrativa) | PJN_021–PJN_025 |
+| Letrado | Actuación | Nota |
+|---|---|---|
+| Casano (UR_004) | C-0100/2026 | demanda con BLG; una corrida vencida y una reciente con bastante «Información» |
+| Casano | C-0601/2026 | BLG `61.204/2026/1` de la anterior (actuación nueva) |
+| Casano | C-0505/2026, C-0507/2026 | otras civiles |
+| Pires (UR_012) | L-0100/2026, L-0601/2026 | laborales (L-0601 es nueva) |
 
-La primera corrida de C-0100 (`RUN_C0100_20250619`) reproduce casi literal una secuencia real
-de expediente: pedido de alegatos (fs. 253, `ESCRITO AGREGADO` con `documento_url`) → autos
-para alegar (fs. 254, `FIRMA DESPACHO`) → dos cédulas notificadas el mismo día a las 09:58
-(`CEDULA ELECTRONICA PARTE`). La segunda corrida (`RUN_C0100_20260718`) es intencionalmente
-ruidosa: mucho movimiento de estado interno (`MOVIMIENTO` EN DESPACHO/EN LETRA, `EVENTO`,
-`CAMBIO DE ESTADO DE EXPEDIENTE`, `PASE`/`RECEPCION PASE`, `DEO`) y un solo `FIRMA DESPACHO`
-sustantivo (traslado de un recurso de inconstitucionalidad) — pensada para mostrar en demo
-por qué un futuro Nivel 2 (clasificación/priorización automática) va a importar.
-
-**Nota sobre fechas y vencimiento:** los `corrida_id` conservan sus nombres originales
-(`..._20250619`, `..._20260718`, etc.) aunque ya no coincidan con la `fecha_deteccion` real de
-tres de las cuatro corridas — son solo identificadores. Solo `RUN_C0100_20250619`
-(`PJN_001`/`PJN_002`, 2 movimientos) quedó con fecha vieja real (2025-06-19) a propósito, como
-único ejemplo de novedad **vencida** (7+ días sin resolver). Las otras tres corridas se
-reacomodaron a fechas recientes (28/08 al 01/09/2026, con `RUN_L0100_20260821` cayendo
-literalmente hoy) para que la bandeja también muestre casos "del día", no todo viejo.
-
-Mezcla de estados en el mock: la mayoría queda `pendiente`, pero dentro de
-`RUN_C0100_20250619` — `PJN_003` (EN LETRA) está `descartada` y `PJN_004`/`PJN_005` (autos
-para alegar / pedido de alegatos) están `aplicada` — para que la bandeja central no arranque
-con todo en un único estado, y para que esa corrida vieja quede con solo 2 pendientes
-(`PJN_001`/`PJN_002`, las 2 cédulas) — las que efectivamente vencieron.
-
-Escenarios de rol para probar:
-- **Casano** (ABOGADO, CIVIL) → ve solo las 2 corridas de C-0100.
-- **Pires** (ABOGADO, LABORAL) → ve solo la corrida de L-0100.
-- **Desideri** (ABOGADO, PENAL) → ve solo la corrida de P-0100.
-- **Pisano** (COORDINADOR, áreas CIVIL+LABORAL) → ve C-0100 y L-0100, no la de PENAL.
-- **REFERENTE** (López/Tentori/Struzka) → ve las 4 corridas, de las 3 actuaciones.
+Causas sin cargar: las 3 anteriores más un BLG (`CIV 70.011/2026/1`). No hay movimientos Penales,
+así que Desideri no tiene novedades. Coordinador y Referente no tienen causas asignadas: ven la
+bandeja sin movimientos (sí las alertas).
 
 ## Consulta manual on-demand (`origen: 'manual'`)
 

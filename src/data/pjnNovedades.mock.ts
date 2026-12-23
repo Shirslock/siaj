@@ -9,168 +9,119 @@ function hace(dias: number): string {
   return d.toISOString().split('T')[0]
 }
 
-// Mock de movimientos detectados por la sincronización con el Portal PJN — Nivel 1:
-// datos crudos, sin clasificar, agrupados por corrida (`corrida_id`). El letrado decide
-// movimiento por movimiento si lo aplica al historial. Solo aplica a actuaciones con
-// `numero_causa` real cargado.
+// Fecha y hora con el formato que traen los textos del PJN (dd/mm/aaaa hh:mm).
+function momento(dias: number, hora: string): string {
+  const [a, m, d] = hace(dias).split('-')
+  return `${d}/${m}/${a} ${hora}`
+}
+
+const documento = (n: number, tipoDoc: 'escrito' | 'cedula' | 'despacho') => ({
+  tiene_documento: true,
+  documento_url: `/scw/viewer.seam?id=EJEMPLO${String(n).padStart(4, '0')}&tipoDoc=${tipoDoc}`,
+})
+
+// Movimientos de ejemplo (Nivel 1: crudos, sin clasificar, agrupados por corrida). Todos
+// los nombres, números y enlaces son ficticios. Una sola queda vencida (PJN_001).
 //
-// Todos estos registros son de origen PJN — se marcan acá abajo con un solo `.map()`
-// (ver `PJN_NOVEDADES_MOCK`) en vez de repetir `origen_organismo: 'PJN'` en cada item.
-const PJN_NOVEDADES_RAW: Omit<NovedadPJN, 'origen_organismo'>[] = [
-  // ── C-0100/2026 (CIVIL) — corrida antigua, detecta movimientos de hace ~9/10 días ──
-  // Secuencia real: pedido de alegatos (fs.253) → autos para alegar (fs.254) →
-  // dos cédulas notificadas el mismo día a las 09:58.
-  // PJN_001 queda deliberadamente vencida (pendiente + >7 días) — es 1 de las 2 vencidas del mock.
-  { id: 'PJN_001', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_A',
-    fecha_deteccion: hace(9), fecha_movimiento: hace(10), row_index: 1,
-    oficina: 'ISJ', tipo: 'CEDULA ELECTRONICA PARTE',
-    detalle: 'CEDULA N° 25000094250380 - NOTIFICADO EL 18/06/2025 09:58',
-    estado: 'pendiente',
-    // Ejemplo con rol/tipo_documento que matchean 1 a 1 contra los catálogos SIAJ
-    // (ACTOR / DNI) — el modal de alta preselecciona ambos combos.
-    intervinientes_pjn: [
-      { nombre: 'RODRIGUEZ MARIO OSCAR', rol: 'ACTOR', tipo_documento: 'DNI',
-        numero_documento: '23.456.789', domicilio: 'Av. Rivadavia 4521, CABA' },
-    ] },
-  { id: 'PJN_002', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_A',
-    fecha_deteccion: hace(3), fecha_movimiento: hace(4), row_index: 2,
-    oficina: 'ISJ', tipo: 'CEDULA ELECTRONICA PARTE',
-    detalle: 'CEDULA N° 25000094250379 - NOTIFICADO EL 18/06/2025 09:58',
-    estado: 'pendiente',
-    // Ejemplo con rol que NO matchea ningún label de ROLES_INTERVINIENTE (el PJN no usa
-    // los mismos términos que el catálogo SIAJ) — el modal cae al default (ACTOR).
-    intervinientes_pjn: [
-      { nombre: 'FERREYRA JULIAN', rol: 'LETRADO APODERADO', tipo_documento: 'CUIT',
-        numero_documento: '20-30123456-7', representado_por: 'SOFSA S.A.' },
-    ] },
-  { id: 'PJN_003', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_A',
-    fecha_deteccion: hace(3), fecha_movimiento: hace(4), row_index: 3,
-    oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN LETRA',
-    estado: 'descartada', aplicada_por: 'UR_004', fecha_aplicacion: hace(3) },
-  { id: 'PJN_004', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_A',
-    fecha_deteccion: hace(3), fecha_movimiento: hace(4), row_index: 4,
-    oficina: 'ISJ', tipo: 'FIRMA DESPACHO',
-    detalle: 'AUTOS PARA ALEGAR (EXPEDIENTE DIGITAL)', foja: '254/254',
-    estado: 'aplicada', aplicada_por: 'UR_004', fecha_aplicacion: hace(3) },
-  { id: 'PJN_005', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_A',
-    fecha_deteccion: hace(3), fecha_movimiento: hace(4), row_index: 5,
-    oficina: 'ISJ', tipo: 'ESCRITO AGREGADO',
-    detalle: 'SE PONGAN PARA ALEGAR [Presentado 11/06/2025 12:01]', foja: '253/253',
-    tiene_documento: true,
-    documento_url: '/scw/viewer.seam?id=JkUVdAfAlXNl9uDJ8eOK%2BwQlKVyIjkHxjnnI&tipoDoc=escrito',
-    estado: 'aplicada', aplicada_por: 'UR_004', fecha_aplicacion: hace(3) },
+// `origen_organismo` se completa abajo con un `.map()`; `origen_deteccion` es 'Favoritos'
+// salvo en el BLG, que el PJN solo expone como vinculado de la demanda.
+type NovedadCruda = Omit<NovedadPJN, 'origen_organismo' | 'origen_deteccion' | 'estado'>
+  & Partial<Pick<NovedadPJN, 'origen_deteccion' | 'estado'>>
 
-  // ── C-0100/2026 (CIVIL) — corrida reciente, detecta movimientos de hace ~2/3 días ──
-  // Corrida "ruidosa": mucho movimiento de estado interno (EN DESPACHO/EN LETRA,
-  // EVENTO, CAMBIO DE ESTADO, PASE) y un solo hito sustantivo (FIRMA DESPACHO que
-  // corre traslado de un recurso de inconstitucionalidad). Buen caso para mostrarle
-  // al letrado en la demo por qué Nivel 2 va a importar más adelante.
-  { id: 'PJN_006', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 1,
-    oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO', estado: 'pendiente' },
-  { id: 'PJN_007', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 2,
-    oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN LETRA', estado: 'pendiente' },
-  { id: 'PJN_008', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 3,
-    oficina: 'ISJ', tipo: 'CEDULA ELECTRONICA TRIBUNAL',
-    detalle: 'CEDULA N° 26000109795790 - NOTIFICADO EL DIA: 27/08/2026 09:57',
-    tiene_documento: true,
-    documento_url: '/scw/viewer.seam?id=XcuJ7pcTF%2BBZFa5KwwfcgretVsdgg&tipoDoc=cedula',
-    estado: 'pendiente' },
-  { id: 'PJN_009', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 4,
-    oficina: 'ISJ', tipo: 'CEDULA ELECTRONICA TRIBUNAL',
-    detalle: 'CEDULA N° 26000109795789 - NOTIFICADO EL DIA: 27/08/2026 09:57',
-    estado: 'pendiente' },
-  { id: 'PJN_010', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 5,
-    oficina: 'ISJ', tipo: 'EVENTO', detalle: 'NOTIFICACION', estado: 'pendiente' },
-  { id: 'PJN_011', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 6,
-    oficina: 'ISJ', tipo: 'CAMBIO DE ESTADO DE EXPEDIENTE',
-    detalle: 'APERTURA RECURSO - RELACION', estado: 'pendiente' },
-  { id: 'PJN_012', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 7,
-    oficina: 'ISJ', tipo: 'FIRMA DESPACHO',
-    detalle: 'POR RECIBIDOS. DEL RECURSO DE INCONSTITUCIONALIDAD INTERPUESTO CORRASE TRASLADO.',
-    foja: '562/562', estado: 'pendiente' },
-  { id: 'PJN_013', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 8,
-    oficina: 'ISJ', tipo: 'DEO',
-    detalle: 'ENVIO DEO: 23999755 - REMISIÓN DE AUTOS PRINCIPALES - JUZGADO CIVIL 99',
-    estado: 'pendiente' },
-  { id: 'PJN_014', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 9,
-    oficina: 'ISJ', tipo: 'RECEPCION PASE', detalle: 'CAMARA CIVIL - SALA J',
-    estado: 'pendiente' },
-  { id: 'PJN_015', expediente_id: 'C-0100/2026', corrida_id: 'RUN_C0100_B',
-    fecha_deteccion: hace(2), fecha_movimiento: hace(3), row_index: 10,
-    oficina: '032', tipo: 'PASE', detalle: 'CAMARA CIVIL - SALA J',
-    estado: 'pendiente' },
+function corrida(
+  expediente_id: string,
+  corrida_id: string,
+  deteccion: number,
+  movs: Array<Omit<NovedadCruda, 'expediente_id' | 'corrida_id' | 'fecha_deteccion' | 'fecha_movimiento' | 'row_index'> & { dias: number }>
+): NovedadCruda[] {
+  return movs.map(({ dias, ...mov }, i) => ({
+    ...mov,
+    expediente_id,
+    corrida_id,
+    fecha_deteccion: hace(deteccion),
+    fecha_movimiento: hace(dias),
+    row_index: i + 1,
+  }))
+}
 
-  // ── L-0100/2026 (LABORAL) — corrida reciente, ilustrativa ──
-  { id: 'PJN_016', expediente_id: 'L-0100/2026', corrida_id: 'RUN_L0100_A',
-    fecha_deteccion: hace(1), fecha_movimiento: hace(2), row_index: 1,
-    oficina: 'SEC30', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO', estado: 'pendiente' },
-  { id: 'PJN_017', expediente_id: 'L-0100/2026', corrida_id: 'RUN_L0100_A',
-    fecha_deteccion: hace(1), fecha_movimiento: hace(2), row_index: 2,
-    oficina: 'SEC30', tipo: 'FIRMA DESPACHO',
-    detalle: 'SE TIENE POR CONTESTADA LA DEMANDA. TRASLADO DE LA PRUEBA OFRECIDA POR 10 DÍAS',
-    foja: '88/88', estado: 'pendiente' },
-  { id: 'PJN_018', expediente_id: 'L-0100/2026', corrida_id: 'RUN_L0100_A',
-    fecha_deteccion: hace(1), fecha_movimiento: hace(2), row_index: 3,
-    oficina: 'SEC30', tipo: 'ESCRITO AGREGADO',
-    detalle: 'CONTESTA TRASLADO DE PRUEBA [Presentado 30/08/2026 16:40]',
-    foja: '89/91', estado: 'pendiente' },
-  { id: 'PJN_019', expediente_id: 'L-0100/2026', corrida_id: 'RUN_L0100_A',
-    fecha_deteccion: hace(1), fecha_movimiento: hace(2), row_index: 4,
-    oficina: 'SEC30', tipo: 'CEDULA ELECTRONICA PARTE',
-    detalle: 'CEDULA N° 26000112233440 - NOTIFICADO EL 31/08/2026 10:15',
-    tiene_documento: true,
-    documento_url: '/scw/viewer.seam?id=Qz9pLwFa3KTbb2mVxrwn&tipoDoc=cedula',
-    estado: 'pendiente',
-    intervinientes_pjn: [
-      { nombre: 'GOMEZ PABLO ALEJANDRO', rol: 'ACTOR', tipo_documento: 'DNI',
-        numero_documento: '27.890.123', domicilio: 'Calle Falsa 123, Morón' },
-    ] },
-  { id: 'PJN_020', expediente_id: 'L-0100/2026', corrida_id: 'RUN_L0100_A',
-    fecha_deteccion: hace(1), fecha_movimiento: hace(2), row_index: 5,
-    oficina: 'SEC30', tipo: 'MOVIMIENTO', detalle: 'EN LETRA', estado: 'pendiente' },
+const PJN_NOVEDADES_RAW: NovedadCruda[] = [
+  // ── Casano (UR_004) — demanda civil C-0100/2026 ──
+  // Vencida: detectada hace 9 días y sin resolver.
+  ...corrida('C-0100/2026', 'RUN_C0100_A', 9, [
+    { id: 'PJN_001', dias: 10, oficina: 'ISJ', tipo: 'CEDULA ELECTRONICA PARTE',
+      detalle: `CEDULA N° 99000000000101 - NOTIFICADO EL ${momento(10, '09:58')}`, ...documento(1, 'cedula'),
+      // Rol y documento que coinciden con los catálogos: el alta preselecciona ambos.
+      intervinientes_pjn: [
+        { nombre: 'RODRIGUEZ MARIO OSCAR', rol: 'ACTOR', tipo_documento: 'DNI',
+          numero_documento: '11.111.111', domicilio: 'Calle de Ejemplo 100, CABA' },
+      ] },
+  ]),
+  ...corrida('C-0100/2026', 'RUN_C0100_B', 2, [
+    { id: 'PJN_002', dias: 3, oficina: 'ISJ', tipo: 'FIRMA DESPACHO', detalle: 'APERTURA A PRUEBA - SE FORMAN CUADERNOS', foja: '214/214', ...documento(2, 'despacho') },
+    { id: 'PJN_003', dias: 3, oficina: 'ISJ', tipo: 'ESCRITO AGREGADO', detalle: `OFRECE PRUEBA [Presentado ${momento(4, '12:01')}]`, foja: '210/213', ...documento(3, 'escrito') },
+    { id: 'PJN_004', dias: 3, oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO' },
+    { id: 'PJN_005', dias: 3, oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN LETRA' },
+    { id: 'PJN_006', dias: 3, oficina: 'ISJ', tipo: 'EVENTO', detalle: 'AGREGAR ETIQUETAS AL EXPEDIENTE' },
+    { id: 'PJN_007', dias: 3, oficina: 'ISJ', tipo: 'CAMBIO DE ESTADO DE EXPEDIENTE', detalle: 'PASA DE TRABA DE LITIS A PRUEBA' },
+    { id: 'PJN_008', dias: 3, oficina: 'ISJ', tipo: 'DEO', detalle: 'ENVIO DEO A ENTIDAD EXTERNA: 90000001 - OFICIO COMUNICACIÓN - ENTIDAD BANCARIA DE EJEMPLO' },
+    { id: 'PJN_009', dias: 3, oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN LETRA', estado: 'descartada', aplicada_por: 'UR_004', fecha_aplicacion: hace(1) },
+  ]),
 
-  // ── P-0100/2026 (PENAL) — corrida ilustrativa ──
-  // PJN_021 queda deliberadamente vencida (pendiente + >7 días) — es la 2da de las 2 vencidas del mock.
-  { id: 'PJN_021', expediente_id: 'P-0100/2026', corrida_id: 'RUN_P0100_A',
-    fecha_deteccion: hace(8), fecha_movimiento: hace(9), row_index: 1,
-    oficina: 'JCC22', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO', estado: 'pendiente' },
-  { id: 'PJN_022', expediente_id: 'P-0100/2026', corrida_id: 'RUN_P0100_A',
-    fecha_deteccion: hace(4), fecha_movimiento: hace(5), row_index: 2,
-    oficina: 'JCC22', tipo: 'FIRMA DESPACHO',
-    detalle: 'SE ORDENA LIBRAR OFICIO A LA COMISARÍA INTERVINIENTE A FIN DE QUE REMITA COPIA CERTIFICADA DEL SUMARIO LABRADO',
-    foja: '41/41', estado: 'pendiente' },
-  { id: 'PJN_023', expediente_id: 'P-0100/2026', corrida_id: 'RUN_P0100_A',
-    fecha_deteccion: hace(4), fecha_movimiento: hace(5), row_index: 3,
-    oficina: 'JCC22', tipo: 'DEO',
-    detalle: 'ENVIO DEO: 88123456 - OFICIO COMISARÍA 25° - CABA', estado: 'pendiente' },
-  { id: 'PJN_024', expediente_id: 'P-0100/2026', corrida_id: 'RUN_P0100_A',
-    fecha_deteccion: hace(4), fecha_movimiento: hace(5), row_index: 4,
-    oficina: 'JCC22', tipo: 'CEDULA ELECTRONICA TRIBUNAL',
-    detalle: 'CEDULA N° 26000113345501 - NOTIFICADO EL DIA: 29/08/2026 11:30',
-    estado: 'pendiente' },
-  { id: 'PJN_025', expediente_id: 'P-0100/2026', corrida_id: 'RUN_P0100_A',
-    fecha_deteccion: hace(4), fecha_movimiento: hace(5), row_index: 5,
-    oficina: 'JCC22', tipo: 'EVENTO', detalle: 'NOTIFICACION', estado: 'pendiente' },
+  // ── Casano — BLG de la demanda anterior (actuación propia) ──
+  ...corrida('C-0601/2026', 'RUN_C0601_A', 2, [
+    { id: 'PJN_010', dias: 3, oficina: 'ISJ', tipo: 'FIRMA DESPACHO', detalle: 'PROVEYENDO EL ESCRITO QUE ANTECEDE: CÍTESE A LOS TESTIGOS PROPUESTOS', foja: '31/31', ...documento(4, 'despacho'), origen_deteccion: 'Vinculados (BLG)' },
+    { id: 'PJN_011', dias: 4, oficina: 'ISJ', tipo: 'ESCRITO AGREGADO', detalle: `ACOMPAÑA DECLARACIONES TESTIMONIALES [Presentado ${momento(4, '10:20')}]`, foja: '28/30', ...documento(5, 'escrito'), origen_deteccion: 'Vinculados (BLG)' },
+    { id: 'PJN_012', dias: 4, oficina: 'ISJ', tipo: 'MOVIMIENTO', detalle: 'EN LETRA', origen_deteccion: 'Vinculados (BLG)' },
+  ]),
+
+  // ── Casano — otras dos causas civiles ──
+  ...corrida('C-0505/2026', 'RUN_C0505_A', 1, [
+    { id: 'PJN_013', dias: 1, oficina: 'JCC', tipo: 'CEDULA ELECTRONICA TRIBUNAL', detalle: `CEDULA N° 99000000000102 - NOTIFICADO EL DIA: ${momento(1, '09:57')}`, ...documento(6, 'cedula'),
+      // Rol que no coincide con ningún catálogo: el alta cae al valor por defecto.
+      intervinientes_pjn: [
+        { nombre: 'PERITO DE EJEMPLO, ANA', rol: 'PERITO CONTADOR', tipo_documento: 'CUIT', numero_documento: '27-00000000-0' },
+      ] },
+    { id: 'PJN_014', dias: 2, oficina: 'JCC', tipo: 'PASE', detalle: 'PASE A MESA DE ENTRADAS' },
+    { id: 'PJN_015', dias: 1, oficina: 'JCC', tipo: 'RECEPCION PASE', detalle: 'MESA DE ENTRADAS' },
+    { id: 'PJN_016', dias: 1, oficina: 'JCC', tipo: 'MOVIMIENTO', detalle: 'EN LETRA' },
+  ]),
+  ...corrida('C-0507/2026', 'RUN_C0507_A', 0, [
+    { id: 'PJN_017', dias: 0, oficina: 'ISJ', tipo: 'FIRMA DESPACHO', detalle: 'DEL INFORME PERICIAL, TRASLADO A LAS PARTES POR CINCO DÍAS', foja: '302/302' },
+    { id: 'PJN_018', dias: 0, oficina: 'ISJ', tipo: 'ESCRITO INCORPORADO', detalle: `CEDULA DIRIGIDA AL PERITO DIGITALIZADA [Presentado ${momento(1, '11:45')}]`, ...documento(7, 'escrito') },
+    { id: 'PJN_019', dias: 0, oficina: 'ISJ', tipo: 'EVENTO', detalle: 'NOTIFICACION' },
+  ]),
+
+  // ── Pires (UR_012) — dos causas laborales ──
+  ...corrida('L-0100/2026', 'RUN_L0100_A', 1, [
+    { id: 'PJN_020', dias: 2, oficina: 'SEC30', tipo: 'FIRMA DESPACHO', detalle: 'SE TIENE POR CONTESTADA LA DEMANDA. TRASLADO DE LA PRUEBA OFRECIDA POR 10 DÍAS', foja: '88/88', ...documento(8, 'despacho') },
+    { id: 'PJN_021', dias: 2, oficina: 'SEC30', tipo: 'CEDULA ELECTRONICA PARTE', detalle: `CEDULA N° 99000000000103 - NOTIFICADO EL ${momento(2, '10:15')}`, ...documento(9, 'cedula'),
+      intervinientes_pjn: [
+        { nombre: 'GOMEZ PABLO ALEJANDRO', rol: 'ACTOR', tipo_documento: 'DNI',
+          numero_documento: '22.222.222', domicilio: 'Calle de Ejemplo 200, Morón' },
+      ] },
+    { id: 'PJN_022', dias: 2, oficina: 'SEC30', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO' },
+    { id: 'PJN_023', dias: 2, oficina: 'SEC30', tipo: 'MOVIMIENTO', detalle: 'EN LETRA', estado: 'aplicada', aplicada_por: 'UR_012', fecha_aplicacion: hace(1) },
+  ]),
+  ...corrida('L-0601/2026', 'RUN_L0601_A', 3, [
+    { id: 'PJN_024', dias: 4, oficina: 'SEC12', tipo: 'ESCRITO AGREGADO', detalle: `PERITO MÉDICO ACEPTA EL CARGO [Presentado ${momento(5, '08:30')}]`, ...documento(10, 'escrito') },
+    { id: 'PJN_025', dias: 4, oficina: 'SEC12', tipo: 'EVENTO', detalle: 'AGREGAR ETIQUETAS AL EXPEDIENTE' },
+    { id: 'PJN_026', dias: 4, oficina: 'SEC12', tipo: 'MOVIMIENTO', detalle: 'EN DESPACHO' },
+    { id: 'PJN_027', dias: 4, oficina: 'SEC12', tipo: 'CAMBIO DE ESTADO DE EXPEDIENTE', detalle: 'PASA A PRUEBA' },
+  ]),
 ]
 
-export const PJN_NOVEDADES_MOCK: NovedadPJN[] =
-  PJN_NOVEDADES_RAW.map(n => ({ ...n, origen_organismo: 'PJN' as const }))
+export const PJN_NOVEDADES_MOCK: NovedadPJN[] = PJN_NOVEDADES_RAW.map(n => ({
+  ...n,
+  estado: n.estado ?? 'pendiente',
+  origen_organismo: 'PJN',
+  origen_deteccion: n.origen_deteccion ?? 'Favoritos',
+}))
 
-// Textos crudos realistas para simular la respuesta de una consulta manual — deliberadamente
-// en la misma línea del mock de arriba (tipos sin clasificar, tal cual los expone el PJN).
+// Respuestas posibles de la consulta manual, con el mismo estilo de textos.
 const MOVS_MANUAL_MOCK: Array<Pick<NovedadPJN, 'tipo' | 'detalle' | 'oficina' | 'foja'>> = [
-  { tipo: 'ESCRITO AGREGADO', detalle: 'SE PRESENTA Y EVACUA TRASLADO CONFERIDO', oficina: 'ISJ', foja: '312/314' },
-  { tipo: 'FIRMA DESPACHO', detalle: 'PROVEASE COMO SE PIDE. NOTIFIQUESE.', oficina: 'ISJ', foja: '315/315' },
-  { tipo: 'CEDULA ELECTRONICA PARTE', detalle: 'CEDULA N° 26000121987650 - NOTIFICADO EL 31/08/2026 08:40', oficina: 'ISJ' },
+  { tipo: 'ESCRITO AGREGADO', detalle: 'SE PRESENTA Y CONTESTA EL TRASLADO CONFERIDO', oficina: 'ISJ', foja: '312/314' },
+  { tipo: 'FIRMA DESPACHO', detalle: 'COMO SE PIDE. NOTIFÍQUESE.', oficina: 'ISJ', foja: '315/315' },
+  { tipo: 'CEDULA ELECTRONICA PARTE', detalle: `CEDULA N° 99000000000201 - NOTIFICADO EL ${momento(0, '08:40')}`, oficina: 'ISJ' },
   { tipo: 'MOVIMIENTO', detalle: 'EN LETRA', oficina: 'ISJ' },
 ]
 
@@ -206,6 +157,16 @@ export const ACTUACIONES_PJN_SIN_CARGAR_MOCK: ActuacionPjnSinCargar[] = [
     juzgado: 'JUZGADO NAC. CRIM. Y CORR. 18',
     fecha_deteccion: hace(6),
     estado: 'pendiente',
+  },
+  {
+    id: 'PJN_SC_004',
+    numero_causa: 'CIV 70.011/2026/1',
+    caratula_pjn: 'PEREYRA, LUCAS C/ SOFSA S.A. S/ BENEFICIO DE LITIGAR SIN GASTOS',
+    fuero: 'CIV',
+    juzgado: 'JUZGADO CIVIL 42',
+    fecha_deteccion: hace(2),
+    estado: 'pendiente',
+    origen_deteccion: 'Vinculados (BLG)',
   },
 ]
 
@@ -250,6 +211,7 @@ export function simularConsultaManualPjn(
         estado: 'pendiente',
         origen: 'manual',
         origen_organismo: 'PJN',
+        origen_deteccion: expediente.tipo === 'BENEFICIO_LITIGAR' ? 'Vinculados (BLG)' : 'Favoritos',
       }))
 
       resolve({ corridaId, novedades })

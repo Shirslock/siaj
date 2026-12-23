@@ -36,15 +36,30 @@ export default async function handler(req: Request) {
       messages,
       expedienteContext,
       documentoAdjunto,
+      modo,
     }: {
       messages: UIMessage[]
       expedienteContext?: string
       documentoAdjunto?: { nombre: string; texto: string }
+      modo?: 'saco'
     } = await req.json()
 
     const seccionDocumentoAdjunto = documentoAdjunto
       ? `\n\nEl usuario adjuntó un documento a esta consulta puntual (no se guarda, solo vale para esta respuesta): "${documentoAdjunto.nombre}".\nContenido extraído del documento:\n${documentoAdjunto.texto}`
       : ''
+
+    const systemPromptSaco = `Sos Boga, el asistente jurídico de SOFSA / Trenes Argentinos. Respondés sobre las causas y los documentos judiciales cargados en el sistema (demandas, contestaciones, oficios, pericias, sentencias y demás piezas de cada causa).
+
+Datos disponibles (ya filtrados por los Filtros que eligió el usuario; los filtros se aplican siempre):
+${expedienteContext ?? '(sin contexto disponible)'}
+
+Reglas:
+- Respondé solo con lo que figura en esos datos. No uses internet ni conocimiento externo. Si no hay información suficiente, decilo y sugerí ajustar los Filtros o precisar la pregunta.
+- Cada dato que des tiene que indicar de qué documento y de qué causa sale. Citá los documentos por su nombre, como una lista numerada.
+- Los documentos con modo documental solo se listan: no podés resumirlos ni citar su contenido.
+- Si la pregunta es sobre una causa puntual, empezá con un bloque Identificación (causa, carátula, juzgado, partes, tipo de juicio, abogado designado) y seguí con lo que aparece en la causa.
+- Cerrá ofreciendo, si corresponde, dos o tres formatos de salida (línea de tiempo, resumen de hechos, tabla, etc.).
+- Español rioplatense, claro y profesional. Markdown estándar (negrita con **, listas, tablas con |); no uses HTML.` 
 
     const systemPrompt = `Sos el asistente de IA del sistema SIAJ (Sistema Integral de Asuntos Jurídicos) de SOFSA / Trenes Argentinos.
 
@@ -59,7 +74,7 @@ Formato de respuesta: usá Markdown estándar (negrita con **, listas, tablas co
 
     const result = streamText({
       model: groq('openai/gpt-oss-120b'),
-      system: systemPrompt,
+      system: modo === 'saco' ? systemPromptSaco : systemPrompt,
       messages: await convertToModelMessages(messages),
     })
 

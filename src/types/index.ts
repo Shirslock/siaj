@@ -169,6 +169,23 @@ export interface Interviniente {
   observaciones?: string
 }
 
+// ── Asistente IA SACO — catalogación de documentos (SPEC-IA-01/02/03) ──
+export type IngestaIA = 'INDEXAR' | 'SOLO_LISTAR' | 'NO_ENVIAR'
+export type EstadoIngesta = 'EN_ESPERA_CAUSA' | 'PENDIENTE' | 'PROCESANDO' | 'DISPONIBLE' | 'ERROR' | 'NO_APLICA'
+export type OrigenDocumento = 'ALTA' | 'DOCUMENTOS' | 'ACTIVIDAD' | 'TAREA' | 'HITO_PENAL' | 'RESPUESTA_SOLICITUD'
+/** Los 5 tipos de actuación en alcance del Asistente IA (D1). Civil y Laboral incluyen la parte actora;
+ *  Lanzamiento Judicializado se crea solo con «Iniciar Juicio» sobre un Lanzamiento. */
+export type GrupoIA = 'DEMANDA_CIVIL' | 'DEMANDA_LABORAL' | 'LANZAMIENTO_JUDICIALIZADO' | 'OFICIO_PENAL' | 'CARTA_SAE'
+
+export interface ClaseDocumento {
+  id: string                        // código (DEMANDA, RECURSO, …); no se edita después de crear
+  label: string
+  ingesta_default: IngestaIA | null // null = a elección (OTRO)
+  aplica_en: GrupoIA[]              // vacío = todos
+  max_paginas: number | null
+  activo?: boolean
+}
+
 export interface Documento {
   id: string
   nombre: string
@@ -177,6 +194,17 @@ export interface Documento {
   size: string
   icon: string
   color: string
+  // Catalogación (SPEC-IA-03 §4). Opcionales para no romper los datos de ejemplo.
+  clase_documento?: string | null   // null/undefined = sin catalogar (legados)
+  ingesta_ia?: IngestaIA | null     // null en tipos fuera de alcance
+  estado_ingesta?: EstadoIngesta
+  ingesta_error?: string | null
+  origen?: OrigenDocumento
+  origen_id?: string | null
+  origen_label?: string             // texto de la columna Origen ("Tarea: …")
+  paginas?: number | null
+  saco_document_id?: string | null
+  eliminado?: boolean               // la actividad/tarea/hito que lo contenía se eliminó
 }
 
 export type EstadoActividad = 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADA' | 'VENCIDA'
@@ -245,6 +273,7 @@ export interface LogAuditoria {
 export interface AdjuntoRef {
   nombre: string
   size: string
+  documento_id?: string   // referencia al Documento de la actuación (SPEC-IA-03 §4)
 }
 
 export interface Actividad {
@@ -289,6 +318,9 @@ export type EstadoNovedadPJN = 'pendiente' | 'aplicada' | 'descartada'
 // el "estado de sincronización por expediente/organismo" (prototipo futuro, no implementado).
 export type OrganismoJudicial = 'PJN' | 'MEV'
 
+/** Cómo se descubrió la causa en el PJN (EF PJN, secciones 5.7 y 7). */
+export type OrigenDeteccionPjn = 'Favoritos' | 'Vinculados (BLG)'
+
 export interface NovedadPJN {
   id: string
   expediente_id: string
@@ -316,6 +348,7 @@ export interface NovedadPJN {
   fecha_aplicacion?: string
   origen?: 'automatica' | 'manual'  // opcional — sin valor = 'automatica' (mock original)
   origen_organismo: OrganismoJudicial  // organismo que originó la novedad (PJN / MEV) — presentación en solapas, no altera el flujo de aplicar/descartar
+  origen_deteccion: OrigenDeteccionPjn
   intervinientes_pjn?: IntervinientePjnCrudo[]  // ver IntervinientePjnCrudo — datos crudos, no auto-cargan
 }
 
@@ -346,6 +379,7 @@ export interface ActuacionPjnSinCargar {
   juzgado?: string
   fecha_deteccion: string
   favorito_de?: string       // id de usuario dueño del favorito en PJN, si se conoce (para visibilidad futura)
+  origen_deteccion?: OrigenDeteccionPjn
   estado: EstadoAlertaActuacionPjn
   descartada_por?: string
   fecha_resolucion?: string

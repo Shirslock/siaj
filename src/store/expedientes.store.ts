@@ -44,6 +44,23 @@ interface ExpedientesState {
   agregarRegistroPenal: (expId: string, registro: RegistroActividadPenal) => void
   actualizarRegistroPenal: (expId: string, registroId: string, cambios: Partial<RegistroActividadPenal>) => void
   eliminarRegistroPenal: (expId: string, registroId: string) => void
+  // Asistente IA (SPEC-IA-03): documentos catalogados y estado de ingesta
+  registrarDocumentos: (expId: string, docs: Documento[]) => void
+  actualizarDocumento: (expId: string, docId: string, patch: Partial<Documento>) => void
+  /** Baja lógica de los documentos de una actividad/tarea/hito eliminado (+ baja simulada en Taligent). */
+  marcarDocumentosEliminados: (expId: string, origenId: string) => void
+}
+
+/** Documentos cuyo origen se eliminó: quedan "Eliminado" y sin ID de SACO (baja simulada). */
+function bajaDocs(e: Expediente, origenId: string | undefined): Expediente {
+  if (!origenId || !e.documentos.some(d => d.origen_id === origenId)) return e
+  return {
+    ...e,
+    documentos: e.documentos.map(d => d.origen_id !== origenId ? d : {
+      ...d, eliminado: true, saco_document_id: null,
+      estado_ingesta: d.estado_ingesta && d.estado_ingesta !== 'NO_APLICA' ? 'NO_APLICA' : d.estado_ingesta,
+    }),
+  }
 }
 
 function applyToArr(exps: Expediente[], id: string, fn: (e: Expediente) => Expediente): Expediente[] {
@@ -318,14 +335,14 @@ export const useExpedientesStore = create<ExpedientesState>((set, get) => ({
           fecha:       antes.fecha,
         }),
       }
-      return {
+      return bajaDocs({
         ...e,
         timeline: e.timeline.map((act, i) => i !== idx ? act : {
           ...act,
           eliminado: true,
           log: [...(act.log ?? []), entradaLog],
         }),
-      }
+      }, antes.id)
     }
     return {
       expedientes: applyToArr(s.expedientes, expId, fn),
@@ -354,6 +371,33 @@ export const useExpedientesStore = create<ExpedientesState>((set, get) => ({
       ...s.registrosPenales,
       [expId]: (s.registrosPenales[expId] ?? []).filter(r => r.id !== registroId),
     },
+    expedientes: applyToArr(s.expedientes, expId, e => bajaDocs(e, registroId)),
+    expedienteActivo: applyToActivo(s.expedienteActivo, expId, e => bajaDocs(e, registroId)),
+  })),
+
+  registrarDocumentos: (expId, docs) => set(s => {
+    if (docs.length === 0) return {}
+    const fn = (e: Expediente) => ({ ...e, documentos: [...e.documentos, ...docs] })
+    return {
+      expedientes: applyToArr(s.expedientes, expId, fn),
+      expedienteActivo: applyToActivo(s.expedienteActivo, expId, fn),
+    }
+  }),
+
+  actualizarDocumento: (expId, docId, patch) => set(s => {
+    const fn = (e: Expediente) => ({
+      ...e,
+      documentos: e.documentos.map(d => d.id === docId ? { ...d, ...patch } : d),
+    })
+    return {
+      expedientes: applyToArr(s.expedientes, expId, fn),
+      expedienteActivo: applyToActivo(s.expedienteActivo, expId, fn),
+    }
+  }),
+
+  marcarDocumentosEliminados: (expId, origenId) => set(s => ({
+    expedientes: applyToArr(s.expedientes, expId, e => bajaDocs(e, origenId)),
+    expedienteActivo: applyToActivo(s.expedienteActivo, expId, e => bajaDocs(e, origenId)),
   })),
 
 }))
