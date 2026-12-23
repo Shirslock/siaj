@@ -68,3 +68,42 @@ export function formatNumeroCausaPjn(exp: Expediente): string {
   // Sin fuero explícito cargado, mejor no mostrar sigla que mostrar una incorrecta.
   return numeroCausa
 }
+
+// ── Comparación normalizada de N° de causa (EF PJN, secciones 5.5 y 5.7) ──────
+// Número / año / sufijo, cada uno como componente propio: se ignoran los ceros a
+// la izquierda y los puntos de miles, y "/" y "-" valen lo mismo. El sufijo marca
+// un incidente (BLG), así que "1234/2020/1" nunca es la misma causa que "1234/2020".
+
+export interface NumeroCausaPartes {
+  fuero: string | null
+  numero: number
+  anio: number
+  sufijo: number | null
+}
+
+/** null si el texto no tiene forma de causa judicial (IPP, "SS", vacío). */
+export function parseNumeroCausa(valor: string | null | undefined): NumeroCausaPartes | null {
+  const m = /^\s*(?:([A-Za-z]{3})\s+)?(\d[\d.]*)\s*[/-]\s*(\d{4})(?:\s*[/-]\s*(\d+))?\s*$/.exec(valor ?? '')
+  if (!m) return null
+  return {
+    fuero: m[1]?.toUpperCase() ?? null,
+    numero: Number(m[2].replace(/\./g, '')),
+    anio: Number(m[3]),
+    sufijo: m[4] ? Number(m[4]) : null,
+  }
+}
+
+/** La sigla de fuero solo se compara si la traen los dos. */
+export function mismaCausa(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = parseNumeroCausa(a)
+  const y = parseNumeroCausa(b)
+  if (!x || !y) return false
+  if (x.fuero && y.fuero && x.fuero !== y.fuero) return false
+  return x.numero === y.numero && x.anio === y.anio && x.sufijo === y.sufijo
+}
+
+/** N° de la demanda de un BLG: el mismo número sin el sufijo. null si no tiene sufijo. */
+export function numeroDemandaDeBlg(valor: string | null | undefined): string | null {
+  if (parseNumeroCausa(valor)?.sufijo == null) return null
+  return valor!.trim().replace(/\s*[/-]\s*\d+$/, '')
+}

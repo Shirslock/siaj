@@ -3,15 +3,18 @@ import { ACTUACIONES_PJN_SIN_CARGAR_MOCK, PJN_NOVEDADES_MOCK, simularConsultaMan
 import { useExpedientesStore } from './expedientes.store'
 import type { ActuacionPjnSinCargar, Expediente, NovedadPJN } from '../types'
 
-// Límite de negocio: 3 consultas manuales exitosas por letrado por día, sumando todas las
-// causas que consulte (no es por causa). Solo cuentan los intentos exitosos — con o sin
+// Límite de negocio (EF PJN, sección 3.2): 3 consultas manuales exitosas por día, por
+// usuario y por actuación. Solo cuentan los intentos exitosos — con o sin
 // novedades encontradas; un error de credenciales no consume cupo, se puede reintentar.
 export const MAX_CONSULTAS_DIARIAS = 3
+
+const claveCupo = (usuarioId: string, expedienteId: string) => `${usuarioId}|${expedienteId}`
 
 interface PjnState {
   novedades: NovedadPJN[]
   actuacionesSinCargar: ActuacionPjnSinCargar[]
-  consultasManualesPorUsuario: Record<string, { fecha: string; cantidad: number }>
+  /** Clave: usuario + actuación (ver claveCupo). */
+  consultasManuales: Record<string, { fecha: string; cantidad: number }>
   aplicarNovedad: (id: string, usuarioId: string, textoFinal?: string) => void
   aplicarNovedades: (ids: string[], usuarioId: string) => void
   descartarNovedad: (id: string, usuarioId: string) => void
@@ -21,7 +24,7 @@ interface PjnState {
     credenciales: { usuario: string; contrasena: string },
     usuarioId: string
   ) => Promise<string>
-  consultasRestantesHoy: (usuarioId: string) => number
+  consultasRestantesHoy: (usuarioId: string, expedienteId: string) => number
   descartarAlerta: (id: string, usuarioId: string) => void
   resolverAlerta: (id: string, usuarioId: string) => void
 }
@@ -33,7 +36,7 @@ function hoyISO(): string {
 export const usePjnStore = create<PjnState>((set, get) => ({
   novedades: PJN_NOVEDADES_MOCK,
   actuacionesSinCargar: ACTUACIONES_PJN_SIN_CARGAR_MOCK,
-  consultasManualesPorUsuario: {},
+  consultasManuales: {},
 
   aplicarNovedades: (ids, usuarioId) => {
     ids.forEach(id => {
@@ -65,7 +68,8 @@ export const usePjnStore = create<PjnState>((set, get) => ({
       : ''
 
     expStore.agregarActividad(nov.expediente_id, {
-      id: `PJN_ACT_${Date.now()}`,
+      // Derivado de la novedad: en el lote varias se aplican en el mismo milisegundo.
+      id: `PJN_ACT_${nov.id}`,
       expediente_id: nov.expediente_id,
       tipo: 'MOVIMIENTO',
       titulo: nov.tipo,
@@ -107,15 +111,15 @@ export const usePjnStore = create<PjnState>((set, get) => ({
     })
   },
 
-  consultasRestantesHoy: usuarioId => {
-    const registro = get().consultasManualesPorUsuario[usuarioId]
+  consultasRestantesHoy: (usuarioId, expedienteId) => {
+    const registro = get().consultasManuales[claveCupo(usuarioId, expedienteId)]
     const usadasHoy = registro && registro.fecha === hoyISO() ? registro.cantidad : 0
     return MAX_CONSULTAS_DIARIAS - usadasHoy
   },
 
   consultarNovedadIndividual: async (expediente, credenciales, usuarioId) => {
-    if (get().consultasRestantesHoy(usuarioId) <= 0) {
-      throw new Error(`Alcanzaste el límite de ${MAX_CONSULTAS_DIARIAS} consultas manuales por hoy.`)
+    if (get().consultasRestantesHoy(usuarioId, expediente.id) <= 0) {
+      throw new Error(`Alcanzaste el límite de ${MAX_CONSULTAS_DIARIAS} consultas manuales por hoy para esta actuación.`)
     }
 
     const resultado = await simularConsultaManualPjn(expediente, credenciales)
@@ -124,12 +128,13 @@ export const usePjnStore = create<PjnState>((set, get) => ({
     // no consume cupo, se puede reintentar sin gastarlo.
     set(s => {
       const HOY = hoyISO()
-      const registro = s.consultasManualesPorUsuario[usuarioId]
+      const clave = claveCupo(usuarioId, expediente.id)
+      const registro = s.consultasManuales[clave]
       const cantidad = registro && registro.fecha === HOY ? registro.cantidad + 1 : 1
       return {
-        consultasManualesPorUsuario: {
-          ...s.consultasManualesPorUsuario,
-          [usuarioId]: { fecha: HOY, cantidad },
+        consultasManuales: {
+          ...s.consultasManuales,
+          [clave]: { fecha: HOY, cantidad },
         },
       }
     })

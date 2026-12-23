@@ -4,6 +4,7 @@ import { useExpedientesStore } from '../../store/expedientes.store'
 import { useUIStore } from '../../store/ui.store'
 import { usePjnStore } from '../../store/pjn.store'
 import { ConsultarNovedadPjnModal } from '../../components/pjn/ConsultarNovedadPjnModal'
+import { filtrarNovedadesPorRol } from '../../utils/pjnVisibilidad'
 import { construirFilasBandejaExport, exportarBandejaExcel, tiposJuicioDe, tiposHechoDe } from '../../utils/exportBandeja'
 import { TIPOS_GESTION, esTipoDocumental } from '../../data/catalogos'
 import { USUARIOS, getNombreCompleto, getUsuarioById, puedeReasignar, esAbogadoPenal } from '../../data/usuarios'
@@ -48,7 +49,9 @@ export default function BandejaAbogadoPage() {
   const { usuarioActivo, busquedaGlobal, setBusquedaGlobal } = useUIStore()
   const { novedades: novedadesPjn } = usePjnStore()
   const expedientesConNovedadPjn = new Set(
-    novedadesPjn.filter(n => n.estado === 'pendiente').map(n => n.expediente_id)
+    filtrarNovedadesPorRol(novedadesPjn, expedientes, usuarioActivo)
+      .filter(n => n.estado === 'pendiente')
+      .map(n => n.expediente_id)
   )
   const [searchParams] = useSearchParams()
 

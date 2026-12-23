@@ -289,6 +289,9 @@ export type EstadoNovedadPJN = 'pendiente' | 'aplicada' | 'descartada'
 // el "estado de sincronización por expediente/organismo" (prototipo futuro, no implementado).
 export type OrganismoJudicial = 'PJN' | 'MEV'
 
+/** Cómo se descubrió la causa en el PJN (EF PJN, secciones 5.7 y 7). */
+export type OrigenDeteccionPjn = 'Favoritos' | 'Vinculados (BLG)'
+
 export interface NovedadPJN {
   id: string
   expediente_id: string
@@ -316,6 +319,7 @@ export interface NovedadPJN {
   fecha_aplicacion?: string
   origen?: 'automatica' | 'manual'  // opcional — sin valor = 'automatica' (mock original)
   origen_organismo: OrganismoJudicial  // organismo que originó la novedad (PJN / MEV) — presentación en solapas, no altera el flujo de aplicar/descartar
+  origen_deteccion: OrigenDeteccionPjn
   intervinientes_pjn?: IntervinientePjnCrudo[]  // ver IntervinientePjnCrudo — datos crudos, no auto-cargan
 }
 
@@ -346,6 +350,7 @@ export interface ActuacionPjnSinCargar {
   juzgado?: string
   fecha_deteccion: string
   favorito_de?: string       // id de usuario dueño del favorito en PJN, si se conoce (para visibilidad futura)
+  origen_deteccion?: OrigenDeteccionPjn
   estado: EstadoAlertaActuacionPjn
   descartada_por?: string
   fecha_resolucion?: string
