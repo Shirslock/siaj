@@ -100,6 +100,8 @@ export interface Usuario {
   email?: string
   matriculas?: Partial<Record<'CABA' | 'PROVINCIA' | 'FEDERAL', { tomo: string; folio: string }>>
   activo?: boolean
+  /** Usuario sin letrado asociado: no ve «Mis actuaciones». */
+  sinLetrado?: boolean
 }
 
 export interface Expediente {

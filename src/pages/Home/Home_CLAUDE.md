@@ -161,7 +161,7 @@ punto de 5px cuando el valor es 0.
 | Card | Filas | Destino del click |
 |------|-------|-------------------|
 | **Por rol** ("Distribución de causas activas.") | Actora, Demandada, Denunciante, Actuación de Oficio y Sin intervención — las **cinco** salen del mismo campo `campos_mesa['mesa_tipo_intervencion']` (vacío cuenta como Sin Intervención). Orden fijo, incluye los ceros. | `?parte=Actora` / `?parte=Demandada` / `?parte=Denunciante` / `?parte=Actuaci%C3%B3n%20de%20Oficio` / `?parte=Sin%20Intervenci%C3%B3n` |
-| **Por estado procesal** ("Distribución de actuaciones activas.") | Una fila por cada estado presente en `misActivos` — agrupa por `estadoProcesal ?? estado` y ordena por cantidad desc. El label legible ("Traba de Litis", "En Prueba"…) sale de `getEstadoProcesal(e.tipo, code)?.label` (`estadosProcesales.ts`), porque el ciclo de estados depende del tipo; si no lo encuentra, cae al código crudo. | `?estado=<code>` |
+| **Por estado procesal** ("Distribución de actuaciones activas.") | Una fila por cada estado presente en `misActivos` — agrupa por `estadoProcesal ?? estado` y ordena por cantidad desc. El label legible ("Traba de Litis", "Prueba"…) sale de `getEstadoProcesal(e.tipo, code)?.label` (`estadosProcesales.ts`), porque el ciclo de estados depende del tipo; si no lo encuentra, cae al código crudo. | `?estado=<code>` |
 
 **Ojo con "Denunciante" y "Actuación de Oficio":** son valores del ciclo **Penal** (`DatosTab.tsx`
 ofrece `Denunciante | Actuación de Oficio | Sin Intervención` cuando `area === 'PENAL'`), así que

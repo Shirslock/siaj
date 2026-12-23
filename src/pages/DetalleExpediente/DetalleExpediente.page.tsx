@@ -293,7 +293,6 @@ export default function DetalleExpedientePage() {
     estadosDelTipo,
     exp.timeline,
     estadoCodActual,
-    new Set(estadosDelTipo.flatMap(e => getRamificaciones(e.codigo, exp.tipo))),
   )
     .map(codigo => estadosDelTipo.find(e => e.codigo === codigo)!)
     .filter(e => !e.esArchivado)

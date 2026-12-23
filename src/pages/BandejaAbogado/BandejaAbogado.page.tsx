@@ -45,7 +45,7 @@ const filterInputCls =
 export default function BandejaAbogadoPage() {
   const navigate = useNavigate()
   const { expedientes, actualizarExpediente, asignarAbogado, tareasMap } = useExpedientesStore()
-  const { usuarioActivo, busquedaGlobal } = useUIStore()
+  const { usuarioActivo, busquedaGlobal, setBusquedaGlobal } = useUIStore()
   const { novedades: novedadesPjn } = usePjnStore()
   const expedientesConNovedadPjn = new Set(
     novedadesPjn.filter(n => n.estado === 'pendiente').map(n => n.expediente_id)
@@ -56,6 +56,8 @@ export default function BandejaAbogadoPage() {
   const esCoordi    = rolSistema === 'COORDINADOR'
   const esReferente = rolSistema === 'REFERENTE'
   const esAbogado   = !esCoordi && !esReferente
+  const tieneLetrado = !!usuarioActivo && !usuarioActivo.sinLetrado
+  const misActuacionesPorDefecto = esAbogado && tieneLetrado ? usuarioActivo.id : ''
 
   const buscarInicial = busquedaGlobal || searchParams.get('q') || ''
 
@@ -68,7 +70,7 @@ export default function BandejaAbogadoPage() {
     tipo:       searchParams.get('tipo') ?? '',
     estado:     searchParams.get('estado') ?? '',
     // Deep-link desde Principal (`?letrado=`), con el default actual de ABOGADO si no viene.
-    letrado:    searchParams.get('letrado') ?? (esAbogado ? (usuarioActivo?.id ?? '') : ''),
+    letrado:    searchParams.get('letrado') ?? misActuacionesPorDefecto,
     fechaDesde: searchParams.get('fechaDesde') ?? '',
     fechaHasta: '',
     tipoJuicio: '',
@@ -77,7 +79,7 @@ export default function BandejaAbogadoPage() {
     soloAlerta:   searchParams.get('alerta') === '1',
     parte:        searchParams.get('parte') ?? '', // deep-link desde Principal: valor exacto de campos_mesa.mesa_tipo_intervencion ('Actora' | 'Demandada' | 'Denunciante' | 'Actuación de Oficio' | 'Sin Intervención')
     clase:        searchParams.get('clase') ?? '', // deep-link desde Principal: 'causa' | 'documento' (ver TIPOS_DOCUMENTALES en catalogos.ts)
-  }), [usuarioActivo?.id, esCoordi, esAbogado, buscarInicial, searchParams])
+  }), [usuarioActivo?.id, esCoordi, misActuacionesPorDefecto, buscarInicial, searchParams])
 
   const [tabEstado,      setTabEstado]      = useState<'activos' | 'archivados'>(
     searchParams.get('tab') === 'archivados' ? 'archivados' : 'activos'
@@ -227,8 +229,15 @@ export default function BandejaAbogadoPage() {
     setFiltros(prev => ({ ...prev, [key]: val }))
   }
 
+  // Vuelve al estado inicial del rol, no a los filtros del deep-link con el que se entró.
   function limpiarFiltros() {
-    setFiltros(filtroInicial)
+    setFiltros({
+      buscar: '', tipo: '', estado: '', fechaDesde: '', fechaHasta: '', tipoJuicio: '', tipoHecho: '',
+      soloUrgentes: false, soloAlerta: false, parte: '', clase: '',
+      area:    esCoordi ? (usuarioActivo?.areas[0] ?? '') : '',
+      letrado: misActuacionesPorDefecto,
+    })
+    setBusquedaGlobal('')
   }
 
   function expandAll() {
@@ -528,17 +537,19 @@ export default function BandejaAbogadoPage() {
           <Icon name="unfold_less" size={14} />
           Colapsar todo
         </button>
-        <button
-          onClick={() => setFiltros(p => ({ ...p, letrado: p.letrado === usuarioActivo?.id ? '' : (usuarioActivo?.id ?? '') }))}
-          className={`inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-md border transition-colors ${
-            filtros.letrado === usuarioActivo?.id
-              ? 'border-blue-300 bg-blue-50 text-blue-700'
-              : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-          }`}
-        >
-          <Icon name="star" size={14} />
-          Mis actuaciones
-        </button>
+        {tieneLetrado && (
+          <button
+            onClick={() => setFiltros(p => ({ ...p, letrado: p.letrado === usuarioActivo?.id ? '' : (usuarioActivo?.id ?? '') }))}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-md border transition-colors ${
+              filtros.letrado === usuarioActivo?.id
+                ? 'border-blue-300 bg-blue-50 text-blue-700'
+                : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <Icon name="star" size={14} />
+            Mis actuaciones
+          </button>
+        )}
         <button
           onClick={() => setFiltros(p => ({ ...p, soloUrgentes: !p.soloUrgentes }))}
           className={`inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-md border transition-colors ${
@@ -647,8 +658,10 @@ export default function BandejaAbogadoPage() {
                   <th className="px-4 py-2">
                     <select value={filtros.letrado} onChange={e => setFiltro('letrado', e.target.value)} className={filterInputCls}>
                       <option value="">Todos</option>
-                      <option value={usuarioActivo?.id ?? ''} style={{ fontWeight: 'bold' }}>★ Mis actuaciones</option>
-                      <option disabled>──────────────</option>
+                      {tieneLetrado && (<>
+                        <option value={usuarioActivo?.id ?? ''} style={{ fontWeight: 'bold' }}>★ Mis actuaciones</option>
+                        <option disabled>──────────────</option>
+                      </>)}
                       {abogadosDisponibles
                         .filter(u => u.id !== usuarioActivo?.id)
                         .map(u => (
