@@ -169,6 +169,23 @@ export interface Interviniente {
   observaciones?: string
 }
 
+// ── Asistente IA SACO — catalogación de documentos (SPEC-IA-01/02/03) ──
+export type IngestaIA = 'INDEXAR' | 'SOLO_LISTAR' | 'NO_ENVIAR'
+export type EstadoIngesta = 'EN_ESPERA_CAUSA' | 'PENDIENTE' | 'PROCESANDO' | 'DISPONIBLE' | 'ERROR' | 'NO_APLICA'
+export type OrigenDocumento = 'ALTA' | 'DOCUMENTOS' | 'ACTIVIDAD' | 'TAREA' | 'HITO_PENAL' | 'RESPUESTA_SOLICITUD'
+/** Los 5 tipos de actuación en alcance del Asistente IA (D1). Civil y Laboral incluyen la parte actora;
+ *  Lanzamiento Judicializado se crea solo con «Iniciar Juicio» sobre un Lanzamiento. */
+export type GrupoIA = 'DEMANDA_CIVIL' | 'DEMANDA_LABORAL' | 'LANZAMIENTO_JUDICIALIZADO' | 'OFICIO_PENAL' | 'CARTA_SAE'
+
+export interface ClaseDocumento {
+  id: string                        // código (DEMANDA, RECURSO, …); no se edita después de crear
+  label: string
+  ingesta_default: IngestaIA | null // null = a elección (OTRO)
+  aplica_en: GrupoIA[]              // vacío = todos
+  max_paginas: number | null
+  activo?: boolean
+}
+
 export interface Documento {
   id: string
   nombre: string
@@ -177,6 +194,17 @@ export interface Documento {
   size: string
   icon: string
   color: string
+  // Catalogación (SPEC-IA-03 §4). Opcionales para no romper los datos de ejemplo.
+  clase_documento?: string | null   // null/undefined = sin catalogar (legados)
+  ingesta_ia?: IngestaIA | null     // null en tipos fuera de alcance
+  estado_ingesta?: EstadoIngesta
+  ingesta_error?: string | null
+  origen?: OrigenDocumento
+  origen_id?: string | null
+  origen_label?: string             // texto de la columna Origen ("Tarea: …")
+  paginas?: number | null
+  saco_document_id?: string | null
+  eliminado?: boolean               // la actividad/tarea/hito que lo contenía se eliminó
 }
 
 export type EstadoActividad = 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADA' | 'VENCIDA'
@@ -245,6 +273,7 @@ export interface LogAuditoria {
 export interface AdjuntoRef {
   nombre: string
   size: string
+  documento_id?: string   // referencia al Documento de la actuación (SPEC-IA-03 §4)
 }
 
 export interface Actividad {

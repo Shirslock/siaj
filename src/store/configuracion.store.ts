@@ -11,9 +11,10 @@ import {
   MONEDAS_INICIAL, TIPOS_HECHO_DEMANDA_DELTA9,
 } from '../data/catalogos'
 import { USUARIOS } from '../data/usuarios'
-import type { CatalogoItem, CatalogoItemExtended, MonedaItem, TipoGestionItem } from '../types'
+import { CLASES_DOCUMENTO_INICIAL } from '../data/clasesDocumento'
+import type { CatalogoItem, CatalogoItemExtended, ClaseDocumento, MonedaItem, TipoGestionItem } from '../types'
 
-type Tabla = CatalogoItem[] | CatalogoItemExtended[] | TipoGestionItem[] | MonedaItem[]
+type Tabla = CatalogoItem[] | CatalogoItemExtended[] | TipoGestionItem[] | MonedaItem[] | ClaseDocumento[]
 
 interface ConfiguracionState {
   lineas:                   CatalogoItem[]
@@ -41,6 +42,7 @@ interface ConfiguracionState {
   tiposDocInterviniente:    CatalogoItem[]
   monedas:                  MonedaItem[]
   usuarios:                 typeof USUARIOS
+  clasesDocumento:          ClaseDocumento[]   // Asistente IA (SPEC-IA-02)
 
   agregarItem:    (tabla: string, item: CatalogoItem) => void
   editarItem:     (tabla: string, id: string, cambios: Partial<CatalogoItemExtended> | Record<string, unknown>) => void
@@ -101,6 +103,7 @@ export const useConfiguracionStore = create<ConfiguracionState>((set) => ({
   tiposDocInterviniente: TIPOS_DOC_INTERVINIENTE,
   monedas:               MONEDAS_INICIAL,
   usuarios:              [...USUARIOS],
+  clasesDocumento:       CLASES_DOCUMENTO_INICIAL,
 
   agregarItem: (tabla, item) =>
     set(state => ({

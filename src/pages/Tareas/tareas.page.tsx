@@ -11,7 +11,11 @@ import { RUTAS } from '../../utils/routing'
 import { formatFecha } from '../../utils/format'
 import Icon from '../../components/ui/Icon'
 import { toast } from 'react-toastify'
-import { AdjuntosInput } from '../../components/ui/AdjuntosInput'
+import { AdjuntosCatalogados, useClasesDocumento } from '../../components/ui/CatalogarDocumento'
+import { validarCatalogacion, type ArchivoCatalogado } from '../../utils/catalogacion'
+import { contextoCatalogacion, registrarAdjuntos } from '../../utils/ingestaIA'
+import { CLASE_RESPUESTA_SOLICITUD } from '../../data/clasesDocumento'
+import { useExpedientesStore } from '../../store/expedientes.store'
 import { aAdjuntoRef } from '../../utils/validarAdjuntos'
 import { useSolicitudesStore, type Solicitud } from '../../store/tareas.store'
 import { useNotificacionesStore } from '../../store/notificaciones.store'
@@ -50,7 +54,8 @@ export default function TareasPage() {
   const [modalRespuesta, setModalRespuesta] = useState<Solicitud | null>(null)
   const [modalVer, setModalVer] = useState<Solicitud | null>(null)
   const [respForm, setRespForm] = useState<{ comentario: string }>({ comentario: '' })
-  const [respArchivos, setRespArchivos] = useState<File[]>([])
+  const [respArchivos, setRespArchivos] = useState<ArchivoCatalogado[]>([])
+  const [errCatalogo, setErrCatalogo] = useState(false)
   const [menuSol, setMenuSol] = useState<string | null>(null)
 
   const uid = usuarioActivo?.id ?? ''
@@ -78,11 +83,28 @@ export default function TareasPage() {
     return false
   }
 
+  // Asistente IA (SPEC-IA-03): la respuesta adjunta documentos a la actuación de la solicitud.
+  const clasesDoc = useClasesDocumento()
+  const expedientes = useExpedientesStore(s => s.expedientes)
+  const expRespuesta = modalRespuesta ? expedientes.find(e => e.id === modalRespuesta.expediente_id) : undefined
+  const ctxRespuesta = contextoCatalogacion(
+    expRespuesta ?? { tipo: 'OTRAS', area: modalRespuesta?.expediente_area ?? 'CIVIL' },
+    'RESPUESTA_SOLICITUD',
+    CLASE_RESPUESTA_SOLICITUD,
+  )
+
   function guardarRespuesta() {
     if (!modalRespuesta || !respForm.comentario.trim()) return
+    const errCat = validarCatalogacion(respArchivos, ctxRespuesta, clasesDoc)
+    if (errCat) { setErrCatalogo(true); toast.error(errCat, { autoClose: 6000 }); return }
+    const refs = respArchivos.length > 0
+      ? (expRespuesta
+          ? registrarAdjuntos(expRespuesta.id, respArchivos, ctxRespuesta, modalRespuesta.id, `Respuesta a solicitud: ${modalRespuesta.titulo}`)
+          : respArchivos.map(a => aAdjuntoRef(a.file)))
+      : []
     responderSolicitud(modalRespuesta.id, {
       comentario: respForm.comentario,
-      ...(respArchivos.length > 0 ? { adjuntos: respArchivos.map(aAdjuntoRef) } : {}),
+      ...(refs.length > 0 ? { adjuntos: refs } : {}),
       respondido_por: uid,
       fecha: new Date().toISOString().split('T')[0],
     })
@@ -102,6 +124,7 @@ export default function TareasPage() {
     setModalRespuesta(null)
     setRespForm({ comentario: '' })
     setRespArchivos([])
+    setErrCatalogo(false)
   }
 
   const PRIORIDAD_COLOR: Record<string, string> = {
@@ -371,7 +394,7 @@ export default function TareasPage() {
             </div>
             <div>
               <label className="field-label">Adjuntos (opcional)</label>
-              <AdjuntosInput archivos={respArchivos} onChange={setRespArchivos} />
+              <AdjuntosCatalogados items={respArchivos} onChange={setRespArchivos} ctx={ctxRespuesta} mostrarErrores={errCatalogo} />
             </div>
           </div>
         )}

@@ -11,6 +11,7 @@ import type {
   EtapaPenal,
   TipoActividad,
   Reply,
+  ClaseDocumento,
 } from '../../../types'
 import { useExpedientesStore } from '../../../store/expedientes.store'
 import { useUIStore } from '../../../store/ui.store'
@@ -20,8 +21,10 @@ import { formatFecha } from '../../../utils/format'
 import { getEtapasPenales, getEtapaPenal } from '../../../data/etapasPenales'
 import { getNombreCompleto, getUsuarioById } from '../../../data/usuarios'
 import { toast } from 'react-toastify'
-import { validarAdjuntos } from '../../../utils/validarAdjuntos'
-import { AdjuntosInput } from '../../../components/ui/AdjuntosInput'
+import { AdjuntosCatalogados, useClasesDocumento } from '../../../components/ui/CatalogarDocumento'
+import { validarCatalogacion, type ArchivoCatalogado } from '../../../utils/catalogacion'
+import { contextoCatalogacion, registrarAdjuntos } from '../../../utils/ingestaIA'
+import { claseSugeridaHito } from '../../../data/clasesDocumento'
 import { StepperPRD, type PasoStepper } from '../../../components/timeline/StepperPRD'
 import { EtapasAcordeon, type EtapaTL } from '../../../components/timeline/EtapasAcordeon'
 import { actividadesToFilas, exportarExcel, exportarPDF } from '../../../utils/exportTimeline'
@@ -118,14 +121,18 @@ function ProcesalStepperPenal({
 // ── Campo de archivos (múltiples) de un hito penal ────
 // El valor del campo es la lista de nombres separados por salto de línea.
 
-function CampoUpload({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  // Nombres ya guardados al abrir el campo (edición de un hito cargado antes).
-  const [previos] = useState<string[]>(() => (value ? value.split('\n').filter(Boolean) : []))
-  const [nuevos, setNuevos] = useState<File[]>([])
-  function cambiar(files: File[]) {
-    setNuevos(files)
-    onChange([...previos, ...files.map(f => f.name)].join('\n'))
-  }
+// Asistente IA (SPEC-IA-03): los archivos nuevos se catalogan y se registran como
+// Documento al guardar el hito (origen HITO_PENAL); recién ahí se suman al valor del campo.
+
+interface UploadHito {
+  exp: Expediente
+  items: ArchivoCatalogado[]
+  onItems: (items: ArchivoCatalogado[]) => void
+  mostrarErrores: boolean
+}
+
+function CampoUpload({ value, campo, upload }: { value: string; campo: CampoPenal; upload: UploadHito }) {
+  const previos = value ? value.split('\n').filter(Boolean) : []
   return (
     <div className="space-y-1.5">
       {previos.map((n, i) => (
@@ -134,9 +141,41 @@ function CampoUpload({ value, onChange }: { value: string; onChange: (v: string)
           <span className="truncate">{n}</span>
         </div>
       ))}
-      <AdjuntosInput archivos={nuevos} onChange={cambiar} compacto />
+      <AdjuntosCatalogados
+        items={upload.items}
+        onChange={upload.onItems}
+        ctx={contextoCatalogacion(upload.exp, 'HITO_PENAL', claseSugeridaHito(campo.label))}
+        mostrarErrores={upload.mostrarErrores}
+        compacto
+      />
     </div>
   )
+}
+
+/** Valida y registra los archivos pendientes de los campos "Subir …" de un hito.
+ *  Devuelve los campos con los nombres agregados, o null si hay un error de catalogación. */
+function registrarArchivosHito(
+  exp: Expediente,
+  pendientes: Record<string, ArchivoCatalogado[]>,
+  campos: Record<string, string | boolean>,
+  registroId: string,
+  nombreHito: string,
+  campoLabel: (campoId: string) => string,
+  clases: ClaseDocumento[],
+): Record<string, string | boolean> | null {
+  for (const [campoId, items] of Object.entries(pendientes)) {
+    const err = validarCatalogacion(items, contextoCatalogacion(exp, 'HITO_PENAL', claseSugeridaHito(campoLabel(campoId))), clases)
+    if (err) { toast.error(err, { autoClose: 6000 }); return null }
+  }
+  const nuevos = { ...campos }
+  for (const [campoId, items] of Object.entries(pendientes)) {
+    if (items.length === 0) continue
+    const ctx = contextoCatalogacion(exp, 'HITO_PENAL', claseSugeridaHito(campoLabel(campoId)))
+    const refs = registrarAdjuntos(exp.id, items, ctx, registroId, `Hito: ${nombreHito}`)
+    const previos = String(nuevos[campoId] ?? '').split('\n').filter(Boolean)
+    nuevos[campoId] = [...previos, ...refs.map(r => r.nombre)].join('\n')
+  }
+  return nuevos
 }
 
 // ── Campo genérico de input ───────────────────────────
@@ -145,10 +184,12 @@ function CampoInput({
   campo,
   value,
   onChange,
+  upload,
 }: {
   campo: CampoPenal
   value: string
   onChange: (v: string) => void
+  upload?: UploadHito
 }) {
   return (
     <div className={campo.full ? 'col-span-2' : ''}>
@@ -162,8 +203,8 @@ function CampoInput({
           value={value}
           onChange={e => onChange(e.target.value)}
         />
-      ) : campo.type === 'upload' ? (
-        <CampoUpload value={value} onChange={onChange} />
+      ) : campo.type === 'upload' && upload ? (
+        <CampoUpload value={value} campo={campo} upload={upload} />
       ) : campo.type === 'select' ? (
         <select
           className="field-input w-full text-xs"
@@ -222,6 +263,24 @@ function PanelDetalleRegistro({
 
   function setCampo(id: string, val: string | boolean) {
     setDraft(p => ({ ...p, campos: { ...(p.campos ?? registro.campos), [id]: val } }))
+  }
+
+  // Asistente IA: archivos nuevos por campo "Subir …", se registran al guardar.
+  const clasesDoc = useClasesDocumento()
+  const [pendientes, setPendientes] = useState<Record<string, ArchivoCatalogado[]>>({})
+  const [errCatalogo, setErrCatalogo] = useState(false)
+  const uploadDe = (campoId: string): UploadHito => ({
+    exp, items: pendientes[campoId] ?? [], mostrarErrores: errCatalogo,
+    onItems: items => setPendientes(p => ({ ...p, [campoId]: items })),
+  })
+  function guardar() {
+    const labelDe = (id: string) => camposActivos.find(c => c.id === id)?.label ?? ''
+    const campos = registrarArchivosHito(
+      exp, pendientes, { ...(registro.campos ?? {}), ...(draft.campos ?? {}) },
+      registro.id, registro.nombre, labelDe, clasesDoc,
+    )
+    if (!campos) { setErrCatalogo(true); return }
+    onGuardar({ ...draft, campos })
   }
 
   const estadoConfig: Record<EstadoActividadPenal, { label: string; activeClass: string }> = {
@@ -322,6 +381,7 @@ function PanelDetalleRegistro({
               campo={campo}
               value={(draft.campos?.[campo.id] ?? registro.campos?.[campo.id] ?? '') as string}
               onChange={val => setCampo(campo.id, val)}
+              upload={uploadDe(campo.id)}
             />
           ))}
 
@@ -367,7 +427,7 @@ function PanelDetalleRegistro({
             Cancelar
           </button>
           <button
-            onClick={() => onGuardar(draft)}
+            onClick={guardar}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-700 text-white hover:opacity-90 transition-opacity"
           >
             <Icon name="save" size={14} />
@@ -385,7 +445,7 @@ export function TimelinePenal({ exp }: Props) {
   const {
     registrosPenales, agregarRegistroPenal, actualizarRegistroPenal,
     agregarActividad, actualizarEstado, actualizarExpediente,
-    agregarDocumento, editarActividad, eliminarActividad, agregarReply,
+    editarActividad, eliminarActividad, agregarReply,
   } = useExpedientesStore()
   const { usuarioActivo } = useUIStore()
   const { agregarSolicitud } = useSolicitudesStore()
@@ -404,6 +464,10 @@ export function TimelinePenal({ exp }: Props) {
   const [camposModal,          setCamposModal]           = useState<Record<string, string | boolean>>({})
   const [estadoModal,          setEstadoModal]           = useState<EstadoActividadPenal>('en_curso')
   const [fechaModal,           setFechaModal]            = useState(HOY)
+  // Asistente IA: archivos nuevos de los campos "Subir …" del hito (se registran al confirmar)
+  const clasesDoc = useClasesDocumento()
+  const [pendientesHito,  setPendientesHito]  = useState<Record<string, ArchivoCatalogado[]>>({})
+  const [errCatalogoHito, setErrCatalogoHito] = useState(false)
 
   // Estado para cambio de etapa desde stepper
   const [modalCambiarEstado, setModalCambiarEstado] = useState(false)
@@ -416,6 +480,8 @@ export function TimelinePenal({ exp }: Props) {
   const [formSolicitud,  setFormSolicitud]  = useState(BLANK_SOLICITUD)
   const [camposSolPenal,   setCamposSolPenal]   = useState<Record<string, string>>({})
   const [archivosSolPenal, setArchivosSolPenal] = useState<Record<string, string[]>>({})
+  const [pendientesSolPenal, setPendientesSolPenal] = useState<Record<string, ArchivoCatalogado[]>>({})
+  const [errCatalogoSol, setErrCatalogoSol] = useState(false)
   const [actividadEditando, setActividadEditando] = useState<{ act: Actividad; globalIdx: number } | null>(null)
   const [replyTarget, setReplyTarget] = useState<{ act: Actividad; globalIdx: number } | null>(null)
   const [formReply, setFormReply] = useState({ texto: '', doc_gde: '', fecha: HOY, fecha_vencimiento: '', fecha_aviso: '' })
@@ -438,6 +504,8 @@ export function TimelinePenal({ exp }: Props) {
     setSubActSeleccionada(null)
     setResultadoModal(null)
     setCamposModal({})
+    setPendientesHito({})
+    setErrCatalogoHito(false)
     setEstadoModal('en_curso')
     setFechaModal(HOY)
   }
@@ -450,6 +518,8 @@ export function TimelinePenal({ exp }: Props) {
     setFormSolicitud(BLANK_SOLICITUD)
     setCamposSolPenal({})
     setArchivosSolPenal({})
+    setPendientesSolPenal({})
+    setErrCatalogoSol(false)
     setActividadEditando(null)
   }
 
@@ -523,15 +593,22 @@ export function TimelinePenal({ exp }: Props) {
 
   function confirmarRegistro() {
     if (!subActSeleccionada) return
+    const registroId = `${exp.id}_${subActSeleccionada.id}_${Date.now()}`
+    const labelDe = (id: string) =>
+      getCamposActivos(subActSeleccionada, resultadoModal).find(c => c.id === id)?.label ?? ''
+    const campos = registrarArchivosHito(
+      exp, pendientesHito, camposModal, registroId, subActSeleccionada.nombre, labelDe, clasesDoc,
+    )
+    if (!campos) { setErrCatalogoHito(true); return }
     const nuevoRegistro: RegistroActividadPenal = {
-      id:            `${exp.id}_${subActSeleccionada.id}_${Date.now()}`,
+      id:            registroId,
       subActividadId: subActSeleccionada.id,
       numero:        subActSeleccionada.numero,
       nombre:        subActSeleccionada.nombre,
       estado:        estadoModal,
       resultado:     resultadoModal,
       fecha:         fechaModal,
-      campos:        camposModal,
+      campos,
       etapaCodigo,
     }
     agregarRegistroPenal(exp.id, nuevoRegistro)
@@ -545,9 +622,24 @@ export function TimelinePenal({ exp }: Props) {
     if (!formAct.titulo.trim()) return
 
     const config = getConfigPorTipoActividad(formAct.tipo)
+
+    // Asistente IA: los archivos de los campos de la solicitud se catalogan y crean
+    // Documento al guardar (origen ACTIVIDAD).
+    const actId = actividadEditando?.act.id ?? `ACT_${Date.now()}`
+    const ctxSol = contextoCatalogacion(exp, 'ACTIVIDAD', null)
+    const todos = Object.values(pendientesSolPenal).flat()
+    const errCat = validarCatalogacion(todos, ctxSol, clasesDoc)
+    if (errCat) { setErrCatalogoSol(true); toast.error(errCat, { autoClose: 6000 }); return }
+    const archivos = { ...archivosSolPenal }
+    for (const [campoId, items] of Object.entries(pendientesSolPenal)) {
+      if (items.length === 0) continue
+      const refs = registrarAdjuntos(exp.id, items, ctxSol, actId, `Actividad: ${formAct.titulo}`)
+      archivos[campoId] = [...(archivos[campoId] ?? []), ...refs.map(r => r.documento_id!)]
+    }
+
     const datosExtra = config ? {
       solicitud_penal_campos:   camposSolPenal,
-      solicitud_penal_archivos: archivosSolPenal,
+      solicitud_penal_archivos: archivos,
     } : {}
 
     if (actividadEditando) {
@@ -566,7 +658,7 @@ export function TimelinePenal({ exp }: Props) {
       toast.success('Solicitud actualizada.')
     } else {
       agregarActividad(exp.id, {
-        id:            `ACT_${Date.now()}`,
+        id:            actId,
         expediente_id: exp.id,
         tipo:          formAct.tipo,
         titulo:        formAct.titulo,
@@ -1374,6 +1466,12 @@ export function TimelinePenal({ exp }: Props) {
                     campo={campo}
                     value={(camposModal[campo.id] as string) ?? ''}
                     onChange={val => setCamposModal(p => ({ ...p, [campo.id]: val }))}
+                    upload={{
+                      exp,
+                      items: pendientesHito[campo.id] ?? [],
+                      onItems: items => setPendientesHito(p => ({ ...p, [campo.id]: items })),
+                      mostrarErrores: errCatalogoHito,
+                    }}
                   />
                 </div>
               ))}
@@ -1434,6 +1532,7 @@ export function TimelinePenal({ exp }: Props) {
                   setFormAct(p => ({ ...p, tipo: e.target.value as TipoActividad }))
                   setCamposSolPenal({})
                   setArchivosSolPenal({})
+                  setPendientesSolPenal({})
                 }}
               >
                 {TIPOS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -1511,24 +1610,6 @@ export function TimelinePenal({ exp }: Props) {
 
               const todosCampos = [...config.campos, ...camposCondicionales]
 
-              function handleFileUpload(campoId: string, file: File, idx = 0) {
-                const docId = `DOC_SOL_${Date.now()}_${idx}`
-                agregarDocumento(exp.id, {
-                  id: docId,
-                  nombre: file.name,
-                  tipo: file.name.split('.').pop()?.toUpperCase() ?? 'FILE',
-                  fecha: new Date().toISOString().split('T')[0],
-                  size: `${Math.round(file.size / 1024)} KB`,
-                  icon: 'attach_file',
-                  color: 'text-gray-500',
-                })
-                setArchivosSolPenal(p => ({
-                  ...p,
-                  [campoId]: [...(p[campoId] ?? []), docId],
-                }))
-                toast.success(`${file.name} agregado al repositorio de Documentos.`)
-              }
-
               return (
                 <div className="col-span-2 mt-2 pt-3 border-t border-dashed border-gray-200">
                   <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-2">
@@ -1563,24 +1644,24 @@ export function TimelinePenal({ exp }: Props) {
                           />
                         )}
                         {c.permiteArchivo && (
-                          <label className="flex items-center gap-1.5 text-[11px] text-gray-500 cursor-pointer mt-1 hover:text-gray-800">
-                            <Icon name="attach_file" size={13} />
-                            Adjuntar archivos
-                            <input
-                              type="file"
-                              multiple
-                              hidden
-                              onChange={async e => {
-                                const input = e.target
-                                const seleccion = Array.from(input.files ?? [])
-                                if (seleccion.length === 0) return
-                                const { aceptados, rechazados } = await validarAdjuntos(seleccion)
-                                rechazados.forEach(r => toast.error(`"${r.nombre}" no se adjuntó: ${r.motivo}.`, { autoClose: 7000 }))
-                                aceptados.forEach((f, i) => handleFileUpload(c.id, f, i))
-                                input.value = ''
-                              }}
+                          <div className="mt-1.5 space-y-1">
+                            {(archivosSolPenal[c.id] ?? []).map(docId => {
+                              const d = exp.documentos.find(x => x.id === docId)
+                              return d ? (
+                                <div key={docId} className="flex items-center gap-2 text-[11px] text-gray-500">
+                                  <Icon name="attach_file" size={13} />
+                                  <span className="truncate">{d.nombre}</span>
+                                </div>
+                              ) : null
+                            })}
+                            <AdjuntosCatalogados
+                              items={pendientesSolPenal[c.id] ?? []}
+                              onChange={items => setPendientesSolPenal(p => ({ ...p, [c.id]: items }))}
+                              ctx={contextoCatalogacion(exp, 'ACTIVIDAD', null)}
+                              mostrarErrores={errCatalogoSol}
+                              compacto
                             />
-                          </label>
+                          </div>
                         )}
                       </div>
                     ))}

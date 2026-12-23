@@ -5,6 +5,7 @@ export type TipoTablaConfig =
   | 'usuario'
   | 'integracion'
   | 'moneda'
+  | 'claseDocumento'
 
 export interface TablaConfig {
   id:           string
@@ -100,6 +101,14 @@ export const GRUPOS_CONFIG: GrupoConfig[] = [
     icono: 'pjn',
     tablas: [
       { id: 'credenciales_pjn', label: 'Credenciales PJN / MEV', storeKey: 'credenciales', tipo: 'integracion' },
+    ],
+  },
+  {
+    id: 'asistenteIA',
+    label: 'Asistente IA',
+    icono: 'smart_toy',
+    tablas: [
+      { id: 'clasesDocumento', label: 'Clases de documento', storeKey: 'clasesDocumento', tipo: 'claseDocumento' },
     ],
   },
 ]

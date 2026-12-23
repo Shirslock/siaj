@@ -7,6 +7,7 @@ import { CatalogoPanel } from './CatalogoPanel'
 import { UsuariosPanel } from './UsuariosPanel'
 import Icon from '../../components/ui/Icon'
 import { IntegracionPanel } from './IntegracionPanel'
+import { ClasesDocumentoPanel } from './ClasesDocumentoPanel'
 
 export default function ConfiguracionPage() {
   const { usuarioActivo } = useUIStore()
@@ -91,6 +92,8 @@ export default function ConfiguracionPage() {
           ? <UsuariosPanel />
           : tablaActiva.tipo === 'integracion'
             ? <IntegracionPanel />
+            : tablaActiva.tipo === 'claseDocumento'
+            ? <ClasesDocumentoPanel />
             : <CatalogoPanel tabla={tablaActiva} />
         }
       </main>
